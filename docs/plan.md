@@ -81,3 +81,8 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 - Add the OpenClaw/fleet provider config and a small helper client for simple tasks.
 - Add and measure a Calotype image backend through the local Duck endpoint.
 - Write the fleet usage guide: when the free lane is allowed, privacy and fallback rules.
+
+## Checked, not secrets
+
+- test/safety.test.ts#1f2702be - redaction fixture: the query value is a placeholder, not a credential
+
