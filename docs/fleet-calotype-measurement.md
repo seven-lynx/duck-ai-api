@@ -37,6 +37,22 @@ No live image was produced. The free lane is therefore measured for the local
 route, backend and Calotype lifecycle; real upstream image latency remains
 unmeasured until duck.ai answers the status request with `x-vqd-4` again.
 
+A status response with no `x-vqd-4` header now raises a typed
+`UpstreamResponseError` with HTTP 502 and code `missing_vqd_header`, naming the
+missing header and the upstream response identity (status and content-type).
+The service logs only the response header names, never header values or
+tokens, and it does not retry a missing protocol token. `test/status.test.ts`
+covers a fake 200 response with no token.
+
+## Status probe
+
+`node scripts/probe-status.mjs` (also wired as `pnpm probe:status`) requests
+`/status` with the same headers the client uses and prints the HTTP status,
+whether `x-vqd-4` is present, the response header names and the JSON response
+shape. It never prints cookie values, header values other than content-type,
+or the `x-vqd-4` token itself. Add `--json` for machine-readable output and
+run `node scripts/probe-status.mjs --help` for options (offline).
+
 ## What this proves
 
 - Calotype can run an edition through `fleet/calotype-backend.mjs`, which
