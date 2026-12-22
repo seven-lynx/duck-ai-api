@@ -19,10 +19,20 @@ export interface RecordedRequest {
   body: string
 }
 
+export interface FakeChatResponse {
+  status?: number
+  headers?: Record<string, string>
+  chunks?: Array<FakeChunk>
+  rawEvents?: Array<string>
+  delayMs?: number
+}
+
 export interface FakeUpstreamOptions {
   vqd?: string
+  vqdSequence?: Array<string>
   chunks?: Array<FakeChunk>
   statusCode?: number
+  chatResponses?: Array<FakeChatResponse>
 }
 
 export interface FakeUpstream {
@@ -30,6 +40,7 @@ export interface FakeUpstream {
   origin: string
   port: number
   requests: Array<RecordedRequest>
+  closedResponses: () => number
   close: () => Promise<void>
 }
 
@@ -48,6 +59,13 @@ const DEFAULT_CHUNKS: Array<FakeChunk> = [
   },
 ]
 
+interface ResolvedOptions {
+  vqdSequence: Array<string>
+  chunks: Array<FakeChunk>
+  statusCode: number
+  chatResponses: Array<FakeChatResponse>
+}
+
 function writeStatus(
   res: ServerResponse,
   statusCode: number,
@@ -60,22 +78,80 @@ function writeStatus(
   res.end(JSON.stringify({ status: "ok" }))
 }
 
-function writeChat(res: ServerResponse, chunks: Array<FakeChunk>): void {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+interface WriteChatOptions {
+  payloads: Array<string>
+  headers: Record<string, string> | undefined
+  delayMs: number
+  isClosed: () => boolean
+}
+
+async function writeChat(
+  res: ServerResponse,
+  options: WriteChatOptions,
+): Promise<void> {
   res.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-cache",
     connection: "keep-alive",
+    ...options.headers,
   })
-  for (const chunk of chunks) {
-    res.write(`data: ${JSON.stringify(chunk)}\n\n`)
+  for (const payload of options.payloads) {
+    if (options.isClosed() || res.destroyed) return
+    res.write(`data: ${payload}\n\n`)
+    if (options.delayMs > 0) await sleep(options.delayMs)
   }
-  res.write("data: [DONE]\n\n")
-  res.end()
+  if (!options.isClosed() && !res.destroyed) res.end()
 }
 
 interface RequestContext {
   requests: Array<RecordedRequest>
-  options: Required<FakeUpstreamOptions>
+  options: ResolvedOptions
+  statusCalls: { count: number }
+  chatCalls: { count: number }
+  closed: { count: number }
+}
+
+function chatResponseFor(context: RequestContext): FakeChatResponse {
+  const index = context.chatCalls.count
+  context.chatCalls.count += 1
+  const list = context.options.chatResponses
+  if (list.length === 0) return { status: 200, chunks: context.options.chunks }
+  return list[Math.min(index, list.length - 1)]
+}
+
+function handleChat(
+  context: RequestContext,
+  res: ServerResponse,
+  isClosed: () => boolean,
+): void {
+  const chosen = chatResponseFor(context)
+  const status = chosen.status ?? 200
+  if (status !== 200) {
+    res.writeHead(status, {
+      "content-type": "application/json",
+      ...chosen.headers,
+    })
+    res.end(JSON.stringify({ error: "upstream error" }))
+    return
+  }
+
+  const chunks = chosen.chunks ?? context.options.chunks
+  const payloads =
+    chosen.rawEvents !== undefined ?
+      chosen.rawEvents
+    : [...chunks.map((chunk) => JSON.stringify(chunk)), "[DONE]"]
+  void writeChat(res, {
+    payloads,
+    headers: chosen.headers,
+    delayMs: chosen.delayMs ?? 0,
+    isClosed,
+  })
 }
 
 function handleRequest(
@@ -85,6 +161,14 @@ function handleRequest(
 ): void {
   const url = new URL(req.url ?? "/", "http://127.0.0.1")
   let body = ""
+  let closed = false
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      context.closed.count++
+      closed = true
+    }
+  })
+  const isClosed = () => closed
 
   req.on("data", (chunk: Buffer) => {
     body += chunk.toString()
@@ -98,12 +182,16 @@ function handleRequest(
     })
 
     if (req.method === "GET" && url.pathname === "/duckchat/v1/status") {
-      writeStatus(res, context.options.statusCode, context.options.vqd)
+      const sequence = context.options.vqdSequence
+      const vqd =
+        sequence[Math.min(context.statusCalls.count, sequence.length - 1)]
+      context.statusCalls.count += 1
+      writeStatus(res, context.options.statusCode, vqd)
       return
     }
 
     if (req.method === "POST" && url.pathname === "/duckchat/v1/chat") {
-      writeChat(res, context.options.chunks)
+      handleChat(context, res, isClosed)
       return
     }
 
@@ -117,17 +205,30 @@ function handleRequest(
  *
  * Tests point the server at this fixture instead of the real upstream. Every request is
  * recorded, status answers with an x-vqd-4 header and chat answers with an SSE stream.
+ * `vqdSequence` varies the token across refreshes and `chatResponses` varies status and
+ * chunks per chat request, which is how refresh, retry and fallback paths are exercised.
  */
 export async function startFakeUpstream(
   options: FakeUpstreamOptions = {},
 ): Promise<FakeUpstream> {
-  const resolved: Required<FakeUpstreamOptions> = {
-    vqd: options.vqd ?? "fake-vqd-4",
+  const vqdSequence = options.vqdSequence ?? [options.vqd ?? "fake-vqd-4"]
+  if (vqdSequence.length === 0) {
+    throw new Error("vqdSequence must contain at least one token")
+  }
+  const resolved: ResolvedOptions = {
+    vqdSequence,
     chunks: options.chunks ?? DEFAULT_CHUNKS,
     statusCode: options.statusCode ?? 200,
+    chatResponses: options.chatResponses ?? [],
   }
   const requests: Array<RecordedRequest> = []
-  const context: RequestContext = { requests, options: resolved }
+  const context: RequestContext = {
+    requests,
+    options: resolved,
+    statusCalls: { count: 0 },
+    chatCalls: { count: 0 },
+    closed: { count: 0 },
+  }
   const server = createServer((req, res) => {
     handleRequest(context, req, res)
   })
@@ -147,6 +248,7 @@ export async function startFakeUpstream(
     origin: `http://127.0.0.1:${port}`,
     port,
     requests,
+    closedResponses: () => context.closed.count,
     close() {
       return new Promise<void>((resolve, reject) => {
         server.close((error) => {

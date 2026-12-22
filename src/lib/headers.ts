@@ -248,9 +248,8 @@ function generateRandomPriorityHeader(): Record<string, string> {
 function generateRandomContentTypeHeaders(): Record<string, string> {
   const headers: Record<string, string> = {}
 
-  if (randomChance(0.1)) {
-    headers["Content-Length"] = String(Math.floor(Math.random() * 200))
-  }
+  // Content-Length is framed by fetch from the actual body; a random value makes
+  // upstream servers wait for bytes that never arrive.
   if (randomChance(0.05)) {
     headers["Origin"] = "https://duckduckgo.com"
   }

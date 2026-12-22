@@ -8,41 +8,23 @@ import {
   UPSTREAM_TIMEOUT_MS,
 } from "~/lib/constants"
 import {
+  QueueOverflowError,
+  UpstreamTimeoutError,
+  UpstreamUnavailableError,
+} from "~/lib/errors"
+import {
   SessionStore,
   requestWithSessionRefresh,
   type Session,
 } from "~/lib/sessions"
 
+export {
+  QueueOverflowError,
+  UpstreamTimeoutError,
+  UpstreamUnavailableError,
+} from "~/lib/errors"
+
 const RETRYABLE_STATUSES = new Set([408, 500, 502, 503, 504])
-
-export class UpstreamTimeoutError extends Error {
-  readonly status = 504
-
-  constructor(message = "Upstream request timed out") {
-    super(message)
-    this.name = "UpstreamTimeoutError"
-  }
-}
-
-export class QueueOverflowError extends Error {
-  readonly status = 429
-  readonly retryAfter: number
-
-  constructor(retryAfter: number = QUEUE_RETRY_AFTER_SECONDS) {
-    super("Local upstream request queue is full")
-    this.name = "QueueOverflowError"
-    this.retryAfter = retryAfter
-  }
-}
-
-export class UpstreamUnavailableError extends Error {
-  readonly status = 503
-
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options)
-    this.name = "UpstreamUnavailableError"
-  }
-}
 
 export interface UpstreamClientOptions {
   baseUrl?: string
@@ -331,7 +313,8 @@ export class UpstreamClient {
       ])
     } finally {
       clearTimeout(timer)
-      external?.removeEventListener("abort", onAbort)
+      // The abort listener stays attached after the response headers arrive: an
+      // SSE body is still being read, and the signal belongs to one request.
     }
   }
 }

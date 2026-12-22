@@ -1,0 +1,239 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { postChat, setup, sseData } from "./fixtures/route-harness.ts"
+
+void test("streams SSE chunks with OpenAI shape and a stop finish reason", async (t) => {
+  const { upstream } = await setup(t)
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+    stream: true,
+  })
+
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/)
+
+  const data = sseData(await response.text())
+  assert.equal(data.at(-1), "[DONE]")
+
+  const chunks = data.slice(0, -1).map((value) => {
+    return JSON.parse(value) as {
+      object: string
+      model: string
+      choices: Array<{
+        delta: { content?: string; role?: string }
+        finish_reason: string | null
+      }>
+    }
+  })
+  assert.equal(chunks.length, 2)
+  assert.equal(chunks[0].object, "chat.completion.chunk")
+  assert.equal(chunks[0].model, "gpt-4o-mini")
+  assert.equal(chunks[0].choices[0].delta.content, "Hello")
+  assert.equal(chunks[0].choices[0].delta.role, "assistant")
+  assert.equal(chunks[0].choices[0].finish_reason, null)
+  assert.equal(chunks[1].choices[0].delta.content, " world")
+  assert.equal(chunks[1].choices[0].finish_reason, "stop")
+
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 1)
+  assert.equal(chats[0].headers["x-vqd-4"], "fake-vqd-4")
+  const payload = JSON.parse(chats[0].body) as {
+    model: string
+    messages: Array<{ role: string; content: string }>
+  }
+  assert.equal(payload.model, "gpt-4o-mini")
+  assert.ok(payload.messages[0].content.includes("USER: hi"))
+})
+
+void test("returns a non-streaming JSON chat completion", async (t) => {
+  const { upstream } = await setup(t)
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as {
+    object: string
+    model: string
+    choices: Array<{
+      finish_reason: string
+      message: { role: string; content: string }
+    }>
+  }
+  assert.equal(body.object, "chat.completion")
+  assert.equal(body.model, "gpt-4o-mini")
+  assert.equal(body.choices[0].message.role, "assistant")
+  assert.equal(body.choices[0].message.content, "Hello world")
+  assert.equal(body.choices[0].finish_reason, "stop")
+  assert.equal(upstream.requests.length, 2)
+})
+
+void test("rejects invalid chat requests with a 400 error", async (t) => {
+  const { upstream } = await setup(t)
+
+  const empty = await postChat({ model: "gpt-4o-mini", messages: [] })
+  assert.equal(empty.status, 400)
+  const emptyBody = (await empty.json()) as {
+    error: { message: string; type: string }
+  }
+  assert.equal(emptyBody.error.type, "invalid_request_error")
+  assert.match(emptyBody.error.message, /messages/)
+
+  const badJson = await postChat("{")
+  assert.equal(badJson.status, 400)
+
+  const unknown = await postChat({
+    model: "nope",
+    messages: [{ role: "user", content: "hi" }],
+  })
+  assert.equal(unknown.status, 400)
+  const unknownBody = (await unknown.json()) as {
+    error: { message: string }
+  }
+  assert.match(unknownBody.error.message, /not found/)
+  assert.equal(upstream.requests.length, 0)
+})
+
+void test("retries a transient upstream chat status and succeeds", async (t) => {
+  const { upstream } = await setup(
+    t,
+    { chatResponses: [{ status: 503 }, { status: 200 }] },
+    { retries: 1, retryDelayMs: 0 },
+  )
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+})
+
+void test("refreshes the session once on 418 and retries the chat", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdSequence: ["old-token", "new-token"],
+    chatResponses: [{ status: 418 }, { status: 200 }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+  assert.equal(chats[0].headers["x-vqd-4"], "old-token")
+  assert.equal(chats[1].headers["x-vqd-4"], "new-token")
+  const statuses = upstream.requests.filter((item) =>
+    item.path.endsWith("/status"),
+  )
+  assert.equal(statuses.length, 2)
+})
+
+void test("maps an upstream 429 after refresh to 429 with Retry-After", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdSequence: ["old-token", "new-token"],
+    chatResponses: [
+      { status: 418 },
+      { status: 429, headers: { "retry-after": "7" } },
+    ],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 429)
+  assert.equal(response.headers.get("retry-after"), "7")
+  const body = (await response.json()) as {
+    error: { type: string; code?: string }
+  }
+  assert.equal(body.error.type, "rate_limit_error")
+  assert.equal(body.error.code, "upstream_rate_limit")
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+})
+
+void test("falls back to the next model when the primary is unavailable", async (t) => {
+  const { upstream } = await setup(t, {
+    chatResponses: [{ status: 503 }, { status: 200 }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as {
+    model: string
+    choices: Array<{ message: { content: string } }>
+  }
+  assert.equal(body.model, "claude-3-haiku-20240307")
+  assert.equal(body.choices[0].message.content, "Hello world")
+
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+  const first = JSON.parse(chats[0].body) as { model: string }
+  const second = JSON.parse(chats[1].body) as { model: string }
+  assert.equal(first.model, "gpt-4o-mini")
+  assert.equal(second.model, "claude-3-haiku-20240307")
+})
+
+void test("maps an exhausted upstream fallback chain to 503", async (t) => {
+  const { upstream } = await setup(t, {
+    chatResponses: [{ status: 503 }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 503)
+  const body = (await response.json()) as { error: { type: string } }
+  assert.equal(body.error.type, "upstream_unavailable")
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 3)
+})
+
+void test("maps a malformed upstream chunk to a 502 shape error", async (t) => {
+  await setup(t, {
+    chatResponses: [{ status: 200, rawEvents: ['{"message":42}'] }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 502)
+  const body = (await response.json()) as { error: { type: string } }
+  assert.equal(body.error.type, "upstream_error")
+})
+
+void test("sends an SSE error event for a malformed upstream chunk", async (t) => {
+  await setup(t, {
+    chatResponses: [{ status: 200, rawEvents: ['{"message":42}', "[DONE]"] }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+    stream: true,
+  })
+
+  assert.equal(response.status, 200)
+  const text = await response.text()
+  assert.match(text, /event: error/)
+  assert.match(text, /upstream_error/)
+})
