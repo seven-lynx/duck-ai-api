@@ -32,14 +32,26 @@ server.use(bearerAuth())
 server.get("/", (c) => c.text("Server running"))
 
 server.get("/health", (c) => {
-  const client = getUpstreamClient()
-  return c.json({
-    status: "ok",
-    version: VERSION,
-    modelCount: MODELS.data.length,
-    queueDepth: client.queueDepth,
-    queueMax: client.maxRequests,
-  })
+  try {
+    const client = getUpstreamClient()
+    return c.json({
+      status: "ok",
+      version: VERSION,
+      modelCount: MODELS.data.length,
+      queueDepth: client.queueDepth,
+      queueMax: client.maxRequests,
+    })
+  } catch {
+    return c.json(
+      {
+        error: {
+          message: "Health check failed",
+          type: "server_error",
+        },
+      },
+      503,
+    )
+  }
 })
 
 server.get("/metrics", (c) => {
