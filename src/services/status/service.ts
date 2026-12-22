@@ -24,6 +24,9 @@ export async function getStatus() {
     throw errorFromUpstreamResponse(response, "Upstream status request")
   }
 
+  const status = response.status
+  const contentType = response.headers.get("content-type")
+
   let data: StatusResponse
   try {
     data = (await response.json()) as StatusResponse
@@ -37,19 +40,42 @@ export async function getStatus() {
   return {
     headers: response.headers,
     response: data,
+    status,
+    contentType,
   }
 }
 
 export async function getXqvd4() {
-  const { headers, response } = await getStatus()
+  const { headers, status, contentType } = await getStatus()
   const xqvd4 = headers.get("x-vqd-4")
 
   if (!xqvd4) {
-    consola.error("x-vqd-4 header not found", headers, response)
-    throw new UpstreamResponseError("x-vqd-4 header not found")
+    throw missingVqdHeaderError(headers, status, contentType)
   }
 
   return xqvd4
+}
+
+function missingVqdHeaderError(
+  headers: Headers,
+  status: number,
+  contentType: string | null,
+): UpstreamResponseError {
+  const identity = `HTTP ${status}, content-type ${contentType ?? "none"}`
+  const names: Array<string> = []
+  // The TS DOM lib exposes Headers.forEach but not the runtime iterator.
+  // eslint-disable-next-line unicorn/no-array-for-each
+  headers.forEach((_value, name) => {
+    names.push(name)
+  })
+  const headerNames = names.sort().join(", ")
+  consola.error(
+    `Upstream status response is missing the x-vqd-4 header (${identity}); response header names: ${headerNames}`,
+  )
+  return new UpstreamResponseError(
+    `Upstream status response is missing the x-vqd-4 header (${identity})`,
+    { code: "missing_vqd_header" },
+  )
 }
 
 interface StatusResponse {

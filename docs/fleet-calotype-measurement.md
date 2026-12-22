@@ -37,6 +37,13 @@ No live image was produced. The free lane is therefore measured for the local
 route, backend and Calotype lifecycle; real upstream image latency remains
 unmeasured until duck.ai answers the status request with `x-vqd-4` again.
 
+A status response with no `x-vqd-4` header now raises a typed
+`UpstreamResponseError` with HTTP 502 and code `missing_vqd_header`, naming the
+missing header and the upstream response identity (status and content-type).
+The service logs only the response header names, never header values or
+tokens, and it does not retry a missing protocol token. `test/status.test.ts`
+covers a fake 200 response with no token.
+
 ## Status probe
 
 `node scripts/probe-status.mjs` (also wired as `pnpm probe:status`) requests
