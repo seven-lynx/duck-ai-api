@@ -125,6 +125,49 @@ curl http://127.0.0.1:4141/metrics
 | Retained sessions | 64 (`DEFAULT_MAX_SESSIONS`) | The least recently used session is evicted |
 | Image batch size | 1 (`n`) | Other values are rejected with HTTP 400 |
 
+## Local start
+
+From a fresh checkout, install dependencies and run the TypeScript entry point
+directly (works in PowerShell, cmd and POSIX shells):
+
+```sh
+pnpm install
+pnpm start:local
+```
+
+Or build the bundle once and run the built server:
+
+```sh
+pnpm build
+pnpm start:built
+```
+
+Both scripts accept the command line options above, for example
+`pnpm start:local --port 8080` or `pnpm start:built --print-config`.
+
+## Upstream and local changes
+
+This repository is a local fork of
+[ericc-ch/duck-ai-api](https://github.com/ericc-ch/duck-ai-api) hosted at
+`seven-lynx/duck-ai-api`. Changes are split into two tracks:
+
+- **Upstream candidates** are generic protocol and compatibility fixes that stand
+  alone: the OpenAI-shaped `/v1/models`, `/v1/chat/completions` and
+  `/v1/images/generations` routes, SSE streaming and abort handling, typed error
+  mapping, retry/session-refresh and the concurrency queue, the model catalogue
+  with fallback chains, and tests that do not depend on this fork's operations.
+  Keep these in `src/` with `test/` coverage, free of local names, URLs and
+  credentials, so they can be offered upstream as focused pull requests.
+- **Local-only** changes belong to this fork's operations and are not offered
+  upstream unless upstream asks for them: loopback/config defaults, optional
+  bearer auth, the CORS allowlist, redacted request logs, `/metrics`, the local
+  start scripts and the Phase 5 fleet integration (OpenClaw provider, Calotype
+  image backend and fleet usage guides).
+
+When a change touches both, split the generic protocol fix from the local wiring
+so the upstream pull request contains only the part that stands alone. This
+fork's plan and roadmap live in `docs/plan.md`.
+
 ## Tested Tools Compatibility
 
 | Tool                                                             | Status | Notes                                                                 |

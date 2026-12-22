@@ -30,6 +30,8 @@
     "prepare": "simple-git-hooks",
     "release": "bumpp && pnpm publish --access public",
     "start": "NODE_ENV=production tsx ./src/main.ts",
+    "start:built": "node ./dist/main.js",
+    "start:local": "tsx ./src/main.ts",
     "test": "tsup && node --import tsx --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
