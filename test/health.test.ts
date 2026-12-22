@@ -1,0 +1,141 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { readFileSync } from "node:fs"
+import { createServer } from "node:net"
+import path from "node:path"
+import test, { type TestContext } from "node:test"
+import { fileURLToPath } from "node:url"
+
+import { MAX_CONCURRENT_REQUESTS } from "../src/lib/constants.ts"
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+)
+const DIST_ENTRY = path.join(REPO_ROOT, "dist", "main.js")
+const ENV_KEYS = new Set([
+  "DUCK_API_HOST",
+  "DUCK_API_PORT",
+  "DUCK_API_VERBOSE",
+  "DUCK_API_BASE_URL",
+  "DUCK_API_CONFIG",
+])
+
+function cleanEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !ENV_KEYS.has(key)),
+  )
+}
+
+async function ephemeralPort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+      resolve()
+    })
+  })
+  const address = server.address()
+  const port = typeof address === "object" && address ? address.port : 0
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => {
+      if (error) reject(error)
+      else resolve()
+    })
+  })
+  return port
+}
+
+function startBuiltServer(
+  port: number,
+  t: TestContext,
+): { output: () => string } {
+  const child = spawn(
+    process.execPath,
+    [DIST_ENTRY, "--host", "127.0.0.1", "--port", String(port)],
+    { cwd: REPO_ROOT, env: cleanEnv(), stdio: ["ignore", "pipe", "pipe"] },
+  )
+  let output = ""
+  child.stdout.on("data", (chunk: Buffer) => {
+    output += chunk.toString()
+  })
+  child.stderr.on("data", (chunk: Buffer) => {
+    output += chunk.toString()
+  })
+  t.after(async () => {
+    if (child.exitCode === null) {
+      child.kill()
+      await once(child, "exit")
+    }
+  })
+  return {
+    output: () => output,
+  }
+}
+
+async function waitForHealth(
+  url: string,
+  output: () => string,
+  timeoutMs = 10_000,
+): Promise<Response> {
+  const deadline = Date.now() + timeoutMs
+  let lastError: unknown
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url)
+      if (response.ok) return response
+      lastError = new Error(`health returned ${response.status}`)
+    } catch (error) {
+      lastError = error
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100)
+    })
+  }
+  const reason =
+    lastError instanceof Error ? lastError.message : String(lastError)
+  throw new Error(`server did not answer /health: ${reason}\n${output()}`)
+}
+
+void test("built server answers /health on an ephemeral port", async (t: TestContext) => {
+  const port = await ephemeralPort()
+  const started = startBuiltServer(port, t)
+
+  const response = await waitForHealth(
+    `http://127.0.0.1:${port}/health`,
+    started.output,
+  )
+
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get("content-type") ?? "", /application\/json/)
+
+  const packageJson: unknown = JSON.parse(
+    readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
+  )
+  const expectedVersion = (packageJson as { version: string }).version
+  const body: unknown = await response.json()
+
+  assert.deepEqual(body, {
+    status: "ok",
+    version: expectedVersion,
+    modelCount: 5,
+    queueDepth: 0,
+    queueMax: MAX_CONCURRENT_REQUESTS,
+  })
+})
+
+void test("built server still answers /v1/models", async (t: TestContext) => {
+  const port = await ephemeralPort()
+  const started = startBuiltServer(port, t)
+
+  const response = await waitForHealth(
+    `http://127.0.0.1:${port}/v1/models`,
+    started.output,
+  )
+
+  assert.equal(response.status, 200)
+  const body: unknown = await response.json()
+  assert.equal((body as { object: string }).object, "list")
+  assert.equal((body as { data: Array<unknown> }).data.length, 5)
+})

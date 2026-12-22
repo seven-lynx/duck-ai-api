@@ -1,6 +1,6 @@
 import consola from "consola"
 
-import { BASE_URL } from "~/lib/constants"
+import { getConfig } from "~/config"
 import { state } from "~/lib/state"
 
 /**
@@ -9,7 +9,7 @@ import { state } from "~/lib/state"
  * Send `x-vqd-accept: 1` and the server will respond with `x-vqd-4` in the headers
  */
 export async function getStatus() {
-  const response = await fetch(`${BASE_URL}/status`, {
+  const response = await fetch(`${getConfig().baseUrl}/status`, {
     method: "GET",
     headers: {
       ...state.headers,
