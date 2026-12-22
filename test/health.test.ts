@@ -135,7 +135,21 @@ void test("built server still answers /v1/models", async (t: TestContext) => {
   )
 
   assert.equal(response.status, 200)
-  const body: unknown = await response.json()
-  assert.equal((body as { object: string }).object, "list")
-  assert.equal((body as { data: Array<unknown> }).data.length, 5)
+  const body = (await response.json()) as {
+    object: string
+    data: Array<{
+      id: string
+      capabilities: { chat: boolean; vision: boolean; image: boolean }
+      aliases: Array<string>
+      fallback: Array<string>
+    }>
+  }
+  assert.equal(body.object, "list")
+  assert.equal(body.data.length, 5)
+
+  const gpt = body.data.find((model) => model.id === "gpt-4o-mini")
+  assert.ok(gpt)
+  assert.deepEqual(gpt.capabilities, { chat: true, vision: true, image: true })
+  assert.ok(gpt.aliases.includes("gpt4o-mini"))
+  assert.ok(gpt.fallback.includes("claude-3-haiku"))
 })
