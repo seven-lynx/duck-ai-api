@@ -164,7 +164,11 @@ node fleet/duck-client.mjs "Reply with OK"
 node fleet/calotype-backend.mjs --port 4142
 ```
 
-Run `node fleet/duck-client.mjs --help` for options.
+Run `node fleet/duck-client.mjs --help` for options. See
+[docs/fleet-usage.md](docs/fleet-usage.md) for when the free lane is allowed,
+privacy rules and fallback rules, and
+[docs/fleet-calotype-measurement.md](docs/fleet-calotype-measurement.md) for
+the measured Calotype run.
 
 ## Upstream and local changes
 

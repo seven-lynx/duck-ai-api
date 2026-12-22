@@ -26,3 +26,24 @@ void test("documents the upstream-contribution split", () => {
   assert.match(readme, /Upstream candidates/)
   assert.match(readme, /Local-only/)
 })
+
+void test("documents the fleet usage guide and measurement", () => {
+  const readme = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8")
+  const guide = readFileSync(
+    path.join(REPO_ROOT, "docs", "fleet-usage.md"),
+    "utf8",
+  )
+  const measurement = readFileSync(
+    path.join(REPO_ROOT, "docs", "fleet-calotype-measurement.md"),
+    "utf8",
+  )
+
+  assert.match(readme, /docs\/fleet-usage\.md/)
+  assert.match(readme, /docs\/fleet-calotype-measurement\.md/)
+  assert.match(guide, /## When the free lane is allowed/)
+  assert.match(guide, /## Privacy rules/)
+  assert.match(guide, /## Fallback rules/)
+  assert.match(guide, /loopback/i)
+  assert.match(guide, /x-vqd-4/)
+  assert.match(measurement, /calotype run --limit 1/)
+})
