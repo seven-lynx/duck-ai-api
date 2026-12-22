@@ -145,6 +145,20 @@ pnpm start:built
 Both scripts accept the command line options above, for example
 `pnpm start:local --port 8080` or `pnpm start:built --print-config`.
 
+## Fleet integration
+
+Local-only helpers for running the fleet's free lane:
+
+- `fleet/openclaw-provider.json`: an OpenClaw `models.providers` fragment
+  (provider id `duck`) describing the local endpoint and its model catalogue.
+- `fleet/duck-client.mjs`: a dependency-free one-shot chat client:
+
+```sh
+node fleet/duck-client.mjs "Reply with OK"
+```
+
+Run `node fleet/duck-client.mjs --help` for options.
+
 ## Upstream and local changes
 
 This repository is a local fork of

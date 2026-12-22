@@ -1,0 +1,71 @@
+{
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "duck": {
+        "name": "Duck AI (local)",
+        "baseUrl": "http://127.0.0.1:4141/v1",
+        "api": "openai-completions",
+        "auth": "none",
+        "timeoutSeconds": 120,
+        "models": [
+          {
+            "id": "claude-3-haiku",
+            "name": "Claude 3 Haiku (duck.ai)",
+            "reasoning": false,
+            "input": ["text", "image"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "compat": {
+              "supportsTools": false,
+              "supportsUsageInStreaming": false
+            }
+          },
+          {
+            "id": "gpt-4o-mini",
+            "name": "GPT-4o mini (duck.ai)",
+            "reasoning": false,
+            "input": ["text", "image"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "compat": {
+              "supportsTools": false,
+              "supportsUsageInStreaming": false
+            }
+          },
+          {
+            "id": "llama-3.3",
+            "name": "Llama 3.3 (duck.ai)",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "compat": {
+              "supportsTools": false,
+              "supportsUsageInStreaming": false
+            }
+          },
+          {
+            "id": "mistral-small",
+            "name": "Mistral Small (duck.ai)",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "compat": {
+              "supportsTools": false,
+              "supportsUsageInStreaming": false
+            }
+          },
+          {
+            "id": "o3-mini",
+            "name": "o3-mini (duck.ai)",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "compat": {
+              "supportsTools": false,
+              "supportsUsageInStreaming": false
+            }
+          }
+        ]
+      }
+    }
+  }
+}
