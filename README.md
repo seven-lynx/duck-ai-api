@@ -61,6 +61,14 @@ Config file: pass `--config <path>` or set `DUCK_API_CONFIG`, or place
 Environment variables: `DUCK_API_HOST`, `DUCK_API_PORT`, `DUCK_API_VERBOSE`,
 `DUCK_API_BASE_URL` and `DUCK_API_CONFIG`.
 
+### Health
+
+`GET /health` returns status, version, model count and queue fields:
+
+```sh
+curl http://127.0.0.1:4141/health
+```
+
 ## Tested Tools Compatibility
 
 | Tool                                                             | Status | Notes                                                                 |
