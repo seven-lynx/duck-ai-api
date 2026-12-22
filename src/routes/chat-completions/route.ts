@@ -1,9 +1,12 @@
 import consola from "consola"
 import { Hono, type Context } from "hono"
 
+import type { SessionRefreshBudget } from "~/lib/sessions"
+
 import { linkRequestAbort, type AbortLink } from "~/lib/abort"
 import {
   InvalidRequestError,
+  SessionTokenRejectedError,
   UpstreamResponseError,
   UpstreamUnavailableError,
   errorResponse,
@@ -87,6 +90,7 @@ async function readJsonBody(c: Context): Promise<unknown> {
 }
 
 function shouldFallback(error: unknown): boolean {
+  if (error instanceof SessionTokenRejectedError) return false
   return (
     error instanceof UpstreamUnavailableError
     || error instanceof UpstreamResponseError
@@ -107,6 +111,8 @@ async function openChatStream(
   signal: AbortSignal,
 ): Promise<ResolvedChat> {
   let lastError: unknown
+  // One token refresh per request, shared across the candidate fallback chain.
+  const refreshBudget: SessionRefreshBudget = { used: false }
 
   for (let index = 0; index < candidates.length; index++) {
     const candidate = candidates[index]
@@ -121,7 +127,10 @@ async function openChatStream(
     }
 
     try {
-      const response = await chatCompletion(duckPayload, { signal })
+      const response = await chatCompletion(duckPayload, {
+        signal,
+        refreshBudget,
+      })
       return { stream: response.stream, model: duckPayload.model }
     } catch (error) {
       lastError = error

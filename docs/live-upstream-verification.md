@@ -62,6 +62,39 @@ answered HTTP 418 for each candidate and the local route returned the final 502.
 No assistant text was produced. The upstream refusal is recorded as measured and
 the fallback wording in `docs/fleet-usage.md` remains the documented behaviour.
 
+## Chat 418 diagnosis
+
+Measured on 2026-12-22 from Windows with Node v24.24.0 by a live fetch probe
+using the same random browser-like header generator as `src/lib/headers.ts`.
+No token or cookie value is printed or recorded here.
+
+Preamble: `GET /status` returned HTTP `200` with `x-vqd-hash-1` present,
+`x-vqd-4` absent and no `set-cookie`. Status request header names sent:
+`accept-encoding, accept-language, cache-control, connection, dnt, priority,
+sec-ch-ua, sec-fetch-dest, sec-fetch-mode, sec-fetch-site, user-agent,
+x-vqd-accept`.
+
+Chat request: `POST /chat` with the JSON body
+`{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Reply with the single word OK."}]}`.
+Chat request header names sent (sorted, lower case):
+`accept, accept-encoding, accept-language, connection, content-type, cookie,
+dnt, priority, sec-ch-ua, sec-fetch-dest, sec-fetch-mode, sec-fetch-site,
+user-agent, x-vqd-hash-1`.
+
+Result: HTTP `418`, `content-type` `application/json; charset=utf-8`, `590`-byte
+body. Body shape (keys and types only):
+`{action: string, cd: {cc: string, e: number, er: null, gk: string, i: string, iadb: number, o: string, p: string, q: string, r: string, s: string, sc: number}, overrideCode: string, status: number, type: string}`.
+Response header names: `connection, content-length, content-type, date, etag,
+expect-ct, nel, permissions-policy, referrer-policy, report-to, server,
+strict-transport-security, x-content-type-options, x-frame-options,
+x-xss-protection`.
+
+Tested alternative: a second `GET /status` produced a fresh `x-vqd-hash-1`
+token, and the same `POST /chat` was retried with it. Result: still HTTP `418`,
+`content-type` `application/json; charset=utf-8`, same `590`-byte body shape.
+The fresh token did not change the result. Unverified: body field meaning, any
+derived or solved token requirement, header ordering and other headers.
+
 ## Image
 
 Request body: one image generation request for the image-capable model
