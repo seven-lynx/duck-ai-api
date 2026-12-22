@@ -135,7 +135,7 @@ export function needsSessionRefresh(status: number): boolean {
 export interface SessionRefreshOptions {
   store: SessionStore
   sessionId: string
-  refresh: () => Promise<string>
+  refresh: (session: Session) => Promise<string>
 }
 
 export interface SessionRefreshResult<T> {
@@ -162,7 +162,7 @@ export async function requestWithSessionRefresh<T extends { status: number }>(
     return { result, session, refreshed: false }
   }
 
-  const vqd4 = await options.refresh()
+  const vqd4 = await options.refresh(session)
   const refreshed = options.store.refresh(options.sessionId, vqd4)
   if (refreshed === undefined) {
     throw new SessionNotFoundError(options.sessionId)
