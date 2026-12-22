@@ -29,10 +29,11 @@ interface Candidate {
 function collect(
   pattern: RegExp,
   text: string,
-  candidates: Array<Candidate>,
+  target: { candidates: Array<Candidate>; group: 0 | 1 },
 ): void {
   for (const match of text.matchAll(pattern)) {
-    candidates.push({ index: match.index, raw: match[1] })
+    const raw = target.group === 0 ? match[0] : match[1]
+    target.candidates.push({ index: match.index, raw })
   }
 }
 
@@ -70,10 +71,10 @@ function parseUrl(raw: string): ParsedImage | undefined {
  */
 export function parseInlineImages(text: string): Array<ParsedImage> {
   const candidates: Array<Candidate> = []
-  collect(DATA_URI_PATTERN, text, candidates)
-  collect(MARKDOWN_IMAGE_PATTERN, text, candidates)
-  collect(HTML_IMAGE_PATTERN, text, candidates)
-  collect(BARE_IMAGE_URL_PATTERN, text, candidates)
+  collect(DATA_URI_PATTERN, text, { candidates, group: 0 })
+  collect(MARKDOWN_IMAGE_PATTERN, text, { candidates, group: 1 })
+  collect(HTML_IMAGE_PATTERN, text, { candidates, group: 1 })
+  collect(BARE_IMAGE_URL_PATTERN, text, { candidates, group: 0 })
   candidates.sort((left, right) => left.index - right.index)
 
   const seen = new Set<string>()

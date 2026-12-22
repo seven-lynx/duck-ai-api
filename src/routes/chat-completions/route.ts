@@ -4,7 +4,6 @@ import { Hono, type Context } from "hono"
 import { linkRequestAbort, type AbortLink } from "~/lib/abort"
 import {
   InvalidRequestError,
-  UpstreamRateLimitError,
   UpstreamResponseError,
   UpstreamUnavailableError,
   errorResponse,
@@ -91,7 +90,6 @@ function shouldFallback(error: unknown): boolean {
   return (
     error instanceof UpstreamUnavailableError
     || error instanceof UpstreamResponseError
-    || error instanceof UpstreamRateLimitError
   )
 }
 
