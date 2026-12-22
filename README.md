@@ -145,6 +145,31 @@ pnpm start:built
 Both scripts accept the command line options above, for example
 `pnpm start:local --port 8080` or `pnpm start:built --print-config`.
 
+## Fleet integration
+
+Local-only helpers for running the fleet's free lane:
+
+- `fleet/openclaw-provider.json`: an OpenClaw `models.providers` fragment
+  (provider id `duck`) describing the local endpoint and its model catalogue.
+- `fleet/duck-client.mjs`: a dependency-free one-shot chat client:
+
+```sh
+node fleet/duck-client.mjs "Reply with OK"
+```
+
+- `fleet/calotype-backend.mjs`: a ComfyUI-compatible HTTP backend so Calotype
+  can render through the local `/v1/images/generations` route:
+
+```sh
+node fleet/calotype-backend.mjs --port 4142
+```
+
+Run `node fleet/duck-client.mjs --help` for options. See
+[docs/fleet-usage.md](docs/fleet-usage.md) for when the free lane is allowed,
+privacy rules and fallback rules, and
+[docs/fleet-calotype-measurement.md](docs/fleet-calotype-measurement.md) for
+the measured Calotype run.
+
 ## Upstream and local changes
 
 This repository is a local fork of
