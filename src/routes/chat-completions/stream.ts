@@ -4,7 +4,7 @@ import type { Context } from "hono"
 import consola from "consola"
 import { streamSSE, type SSEStreamingApi } from "hono/streaming"
 
-import { toApiError } from "~/lib/errors"
+import { UpstreamResponseError, toApiError } from "~/lib/errors"
 import {
   parseChatChunk,
   type ChatCompletionChunk,
@@ -85,32 +85,58 @@ async function writeStreamError(
   })
 }
 
+async function consumeStream(
+  stream: SSEStreamingApi,
+  options: HandlerOptions,
+  completionId: string,
+): Promise<{
+  sawDone: boolean
+  prevChunk: ExpectedCompletionChunk | undefined
+}> {
+  let prevChunk: ExpectedCompletionChunk | undefined
+
+  for await (const message of options.stream) {
+    if (options.signal.aborted) break
+    if (message.data === undefined) continue
+
+    if (message.data === "[DONE]") {
+      await writeDone(stream, prevChunk)
+      return { sawDone: true, prevChunk: undefined }
+    }
+
+    if (prevChunk !== undefined) await writeChunk(stream, prevChunk)
+    prevChunk = buildChunk(
+      completionId,
+      options.model,
+      parseChatChunk(message.data),
+    )
+  }
+
+  return { sawDone: false, prevChunk }
+}
+
 async function pumpStream(
   stream: SSEStreamingApi,
   options: HandlerOptions,
 ): Promise<void> {
   const completionId = globalThis.crypto.randomUUID()
-  let prevChunk: ExpectedCompletionChunk | undefined
 
   stream.onAbort(() => {
     options.abort()
   })
 
   try {
-    for await (const message of options.stream) {
-      if (options.signal.aborted) break
-      if (message.data === undefined) continue
-
-      if (message.data === "[DONE]") {
-        await writeDone(stream, prevChunk)
-        break
-      }
-
+    const { sawDone, prevChunk } = await consumeStream(
+      stream,
+      options,
+      completionId,
+    )
+    if (!sawDone && !options.signal.aborted) {
       if (prevChunk !== undefined) await writeChunk(stream, prevChunk)
-      prevChunk = buildChunk(
-        completionId,
-        options.model,
-        parseChatChunk(message.data),
+      await writeStreamError(
+        stream,
+        new UpstreamResponseError("Upstream chat stream ended without [DONE]"),
+        options.signal,
       )
     }
   } catch (error) {

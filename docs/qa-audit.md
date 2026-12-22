@@ -23,8 +23,8 @@ Cells name the test file and test that covers the behavior. "Gap" points to a fi
 | --- | --- | --- | --- | --- |
 | `GET /health` | `test/health.test.ts` "built server answers /health on an ephemeral port" (status, version, modelCount, queueDepth, queueMax) | `test/metrics.test.ts` "queue and session gauges follow an in-flight request" checks live queueDepth/queueMax | Gap G6: no 503 subsystem-failure path or test | server smoke test starts built server on ephemeral port |
 | `GET /v1/models` | `test/models.test.ts` catalogue/flags/aliases; `test/health.test.ts` "built server still answers /v1/models" | `test/models.test.ts` aliases, case and whitespace (`"LLAMA"`, `"  mistral  "`), upstream ids | `test/models.test.ts` "rejects unknown model names and aliases" (unit); route 503 catch is G6 | not applicable |
-| `POST /v1/chat/completions` non-streaming | `test/chat.test.ts` "returns a non-streaming JSON chat completion" | `test/chat.test.ts` "rejects invalid chat requests with a 400 error" covers empty messages, bad JSON, unknown model | malformed chunk -> 502 in `test/chat.test.ts`; validation cases listed in G6 | retry 503, 418 refresh, 429 Retry-After, model fallback in `test/chat.test.ts` and `test/chat-418.test.ts`; truncated stream without `[DONE]` is G2 |
-| `POST /v1/chat/completions` streaming | `test/chat.test.ts` "streams SSE chunks with OpenAI shape and a stop finish reason" | `test/chat.test.ts` non-streaming `stream` omitted/false; `stream` type validation is G6 | malformed chunk -> SSE error event in `test/chat.test.ts` | client abort closes upstream in `test/chat-transport.test.ts`; truncated stream is G2; 418/429 shared refresh and fallback in `test/chat-418.test.ts` |
+| `POST /v1/chat/completions` non-streaming | `test/chat.test.ts` "returns a non-streaming JSON chat completion" | `test/chat.test.ts` "rejects invalid chat requests with a 400 error" covers empty messages, bad JSON, unknown model | malformed chunk -> 502 in `test/chat.test.ts`; validation cases listed in G6 | retry 503, 418 refresh, 429 Retry-After, model fallback in `test/chat.test.ts` and `test/chat-418.test.ts`; truncated stream without `[DONE]` -> 502 in `test/chat-truncated.test.ts` |
+| `POST /v1/chat/completions` streaming | `test/chat.test.ts` "streams SSE chunks with OpenAI shape and a stop finish reason" | `test/chat.test.ts` non-streaming `stream` omitted/false; `stream` type validation is G6 | malformed chunk -> SSE error event in `test/chat.test.ts`; truncated stream -> flushed chunk and SSE error in `test/chat-truncated.test.ts` | client abort closes upstream in `test/chat-transport.test.ts`; 418/429 shared refresh and fallback in `test/chat-418.test.ts` |
 | `POST /v1/images/generations` | `test/images-route.test.ts` markdown data URI -> `b64_json`; URL image; `/images/generations` alias; `response_format: "url"` | `test/images-route.test.ts` "rejects invalid prompts, sizes, models and formats with 400" (empty prompt, size, n, model, format, bad JSON) | `test/images-route.test.ts` "reports 502 when the chat reply has no image"; timeout -> 504 | no image-route 418/429 or 503 test (G6); `b64_json` with URL result is G4 |
 | Image parsing (`src/lib/images.ts`) | `test/images.test.ts` "parses markdown, html, bare data URI and bare image URLs in order" | dedupe and ordering asserted in same test; `test/images.test.ts` "returns the first inline image" | `test/images.test.ts` "ignores non-image links and malformed data URIs" | `test/images.test.ts` "converts a parsed image to the requested OpenAI shape"; URL result with `b64_json` is G4 |
 | Sessions (`src/lib/sessions.ts`) | `test/sessions.test.ts` create/get/refresh/token header | TTL exact boundary (`now = ttl` expires), 30 min default, LRU eviction | missing session rejects in `test/sessions.test.ts`; 429 once without looping | 418 refresh once and shared refresh budget in `test/sessions.test.ts` and `test/chat-418.test.ts`; response-body cleanup on refresh is G3 |
@@ -57,7 +57,7 @@ Fix: `src/services/upstream/client.ts` now rethrows `UpstreamTimeoutError` from
 Regression test: `test/upstream-client.test.ts` "does not retry a timed-out upstream request"
 asserts one fetch call, no retry sleep and a 504 error while `retries: 2` is configured.
 
-### G2 - High: upstream stream ending without `[DONE]` is accepted as success
+### G2 - High (fixed in segment 12): upstream stream ending without `[DONE]` is accepted as success
 
 - Non-streaming: `src/routes/chat-completions/route.ts:151-181` loops until the async generator
   ends and returns HTTP 200 with `finish_reason: "stop"` even when `[DONE]` was never seen.
@@ -69,6 +69,13 @@ Reproduction (temporary local probe, removed) against `test/fixtures/fake-upstre
 chunk and no `[DONE]`: non-streaming returned HTTP 200 with content `"partial"`; streaming
 returned HTTP 200 with an empty body. All current chat tests either include `[DONE]` or fail
 before the end of the stream.
+
+Fix: `src/routes/chat-completions/route.ts` now tracks `[DONE]` and throws
+`UpstreamResponseError` (HTTP 502) when the upstream stream ends without it.
+`src/routes/chat-completions/stream.ts` flushes the last buffered chunk and writes an SSE
+`error` event when the stream ends without `[DONE]`. Regression tests:
+`test/chat-truncated.test.ts` "returns 502 when a non-streaming upstream stream ends without
+[DONE]" and "flushes the last chunk and sends an SSE error when the stream ends without [DONE]".
 
 ### G3 - Medium: first 418/429 response body is not discarded before session refresh
 
@@ -118,9 +125,10 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 1. **F1 (G1, fixed in `11-qa-audit/02-qa-fix-gap`)**: stop retrying `UpstreamTimeoutError` in
    `requestWithRetries` so the documented 30s -> 504 budget holds and one slow upstream does not
    consume three slots and 90s. Regression test added in `test/upstream-client.test.ts`.
-2. **F2 (G2)**: detect an upstream stream that ends without `[DONE]` and surface an error
-   (non-streaming 502, streaming SSE error), and flush the last buffered chunk rather than
-   returning silent partial success or an empty stream.
+2. **F2 (G2, fixed in `12-fix-the-next-qa-gap-in-docs-qa-audit-md-starting/01-fix-the-next-qa-gap-in-docs-qa-audit-md-starting`)**:
+   detect an upstream stream that ends without `[DONE]` and surface an error (non-streaming
+   502, streaming SSE error), and flush the last buffered chunk rather than returning silent
+   partial success or an empty stream. Regression tests added in `test/chat-truncated.test.ts`.
 3. **F3 (G3)**: cancel the first 418/429 response body before refreshing and retrying, with a test
    using a response whose `body.cancel` is observed.
 4. **F4 (G4)**: return an explicit error or document/handle `b64_json` when the upstream only
@@ -135,4 +143,7 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 
 - F1 fixed in `src/services/upstream/client.ts` with regression test in
   `test/upstream-client.test.ts`; the step Verify (`pnpm test`) proves the suite stays green.
-- F2-F6 remain open as documented above.
+- F2 fixed in `src/routes/chat-completions/route.ts` and `src/routes/chat-completions/stream.ts`
+  with regression tests in `test/chat-truncated.test.ts`; the step Verify (`pnpm test`) proves
+  the suite stays green.
+- F3-F6 remain open as documented above.

@@ -167,13 +167,20 @@ const handleNonStreaming = async (options: { c: Context } & ResolvedChat) => {
     ],
   }
 
+  let sawDone = false
   for await (const message of options.stream) {
     if (message.data === undefined) continue
-    if (message.data === "[DONE]") break
+    if (message.data === "[DONE]") {
+      sawDone = true
+      break
+    }
 
     expectedResponse.choices[0].message.content += parseChatChunk(
       message.data,
     ).message
+  }
+  if (!sawDone) {
+    throw new UpstreamResponseError("Upstream chat stream ended without [DONE]")
   }
 
   return options.c.json(expectedResponse)
