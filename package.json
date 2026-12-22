@@ -28,6 +28,7 @@
     "lint": "eslint .",
     "prepack": "pnpm run build",
     "prepare": "simple-git-hooks",
+    "probe:status": "node scripts/probe-status.mjs",
     "release": "bumpp && pnpm publish --access public",
     "start": "NODE_ENV=production tsx ./src/main.ts",
     "start:built": "node ./dist/main.js",

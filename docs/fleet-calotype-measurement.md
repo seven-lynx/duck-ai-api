@@ -37,6 +37,15 @@ No live image was produced. The free lane is therefore measured for the local
 route, backend and Calotype lifecycle; real upstream image latency remains
 unmeasured until duck.ai answers the status request with `x-vqd-4` again.
 
+## Status probe
+
+`node scripts/probe-status.mjs` (also wired as `pnpm probe:status`) requests
+`/status` with the same headers the client uses and prints the HTTP status,
+whether `x-vqd-4` is present, the response header names and the JSON response
+shape. It never prints cookie values, header values other than content-type,
+or the `x-vqd-4` token itself. Add `--json` for machine-readable output and
+run `node scripts/probe-status.mjs --help` for options (offline).
+
 ## What this proves
 
 - Calotype can run an edition through `fleet/calotype-backend.mjs`, which
