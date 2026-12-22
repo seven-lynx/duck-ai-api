@@ -163,6 +163,10 @@ export class UpstreamClient {
     return this.maxConcurrent
   }
 
+  get maxQueuedRequests(): number {
+    return this.maxQueued
+  }
+
   request(path: string, init: RequestInit = {}): Promise<Response> {
     return this.requestWithRetries(this.resolveUrl(path), init)
   }

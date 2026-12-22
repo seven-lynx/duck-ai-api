@@ -54,6 +54,14 @@ export class SessionStore {
     return this.sessions.size
   }
 
+  get capacity(): number {
+    return this.maxSessions
+  }
+
+  get expirationMs(): number {
+    return this.ttlMs
+  }
+
   create(vqd4: string, id: string = globalThis.crypto.randomUUID()): Session {
     const now = this.now()
     this.prune(now)

@@ -59,7 +59,32 @@ Config file: pass `--config <path>` or set `DUCK_API_CONFIG`, or place
 ```
 
 Environment variables: `DUCK_API_HOST`, `DUCK_API_PORT`, `DUCK_API_VERBOSE`,
-`DUCK_API_BASE_URL` and `DUCK_API_CONFIG`.
+`DUCK_API_BASE_URL`, `DUCK_API_CONFIG`, `DUCK_API_KEY` and
+`DUCK_API_CORS_ORIGINS`.
+
+### Safety controls
+
+Both controls are optional and default to off:
+
+- **Bearer auth**: set `apiKey` in the config file or `DUCK_API_KEY` to require
+  `Authorization: Bearer <key>` on API routes. `/health` and `/` stay open for
+  liveness checks, and `--print-config` redacts the key. Without a key every
+  route stays open.
+- **CORS allowlist**: set `corsOrigins` (a JSON array) or
+  `DUCK_API_CORS_ORIGINS` (comma-separated origins such as
+  `http://localhost:5173,https://app.example.com`). Origins outside the list
+  receive no CORS headers. When unset, browsers get no cross-origin access.
+- **Redacted request logs**: each request logs one line with a request id,
+  method, path, status, duration and requested model. Query values are replaced
+  with `[redacted]`; bodies, prompts, image data and authorization headers are
+  never logged. The same request id is returned as `x-request-id`.
+
+```json
+{
+  "apiKey": "replace-me",
+  "corsOrigins": ["http://localhost:5173"]
+}
+```
 
 ### Health
 
@@ -68,6 +93,80 @@ Environment variables: `DUCK_API_HOST`, `DUCK_API_PORT`, `DUCK_API_VERBOSE`,
 ```sh
 curl http://127.0.0.1:4141/health
 ```
+
+### Metrics
+
+`GET /metrics` returns Prometheus text exposition format gauges for the local
+process (it requires the bearer token when `apiKey` is configured):
+
+- `duck_ai_api_up`: 1 while the process is serving requests
+- `duck_ai_api_queue_active`: upstream requests currently in flight
+- `duck_ai_api_queue_depth`: requests waiting for a concurrency slot
+- `duck_ai_api_queue_limit`: maximum concurrent upstream requests
+- `duck_ai_api_queue_waiting_limit`: maximum queued requests before local overflow
+- `duck_ai_api_sessions`: sessions currently retained in memory
+- `duck_ai_api_sessions_limit`: maximum retained sessions
+- `duck_ai_api_session_ttl_seconds`: idle time before a session expires
+
+```sh
+curl http://127.0.0.1:4141/metrics
+```
+
+### Limits
+
+| Limit | Value | Behaviour when reached |
+| --- | --- | --- |
+| Concurrent upstream requests | 4 (`MAX_CONCURRENT_REQUESTS`) | Extra requests wait in the local queue |
+| Queued upstream requests | 16 (`MAX_QUEUED_REQUESTS`) | New requests get HTTP 429 with `Retry-After` |
+| Queue retry hint | 1s (`QUEUE_RETRY_AFTER_SECONDS`) | Sent as `Retry-After` on queue overflow or upstream 429 |
+| Upstream timeout | 30s (`UPSTREAM_TIMEOUT_MS`) | The request gets HTTP 504 |
+| Upstream retries | 2 (`UPSTREAM_MAX_RETRIES`) | Retry with 250ms exponential backoff on 408/5xx |
+| Session idle TTL | 30 min (`DEFAULT_SESSION_TTL_MS`) | Idle sessions are pruned |
+| Retained sessions | 64 (`DEFAULT_MAX_SESSIONS`) | The least recently used session is evicted |
+| Image batch size | 1 (`n`) | Other values are rejected with HTTP 400 |
+
+## Local start
+
+From a fresh checkout, install dependencies and run the TypeScript entry point
+directly (works in PowerShell, cmd and POSIX shells):
+
+```sh
+pnpm install
+pnpm start:local
+```
+
+Or build the bundle once and run the built server:
+
+```sh
+pnpm build
+pnpm start:built
+```
+
+Both scripts accept the command line options above, for example
+`pnpm start:local --port 8080` or `pnpm start:built --print-config`.
+
+## Upstream and local changes
+
+This repository is a local fork of
+[ericc-ch/duck-ai-api](https://github.com/ericc-ch/duck-ai-api) hosted at
+`seven-lynx/duck-ai-api`. Changes are split into two tracks:
+
+- **Upstream candidates** are generic protocol and compatibility fixes that stand
+  alone: the OpenAI-shaped `/v1/models`, `/v1/chat/completions` and
+  `/v1/images/generations` routes, SSE streaming and abort handling, typed error
+  mapping, retry/session-refresh and the concurrency queue, the model catalogue
+  with fallback chains, and tests that do not depend on this fork's operations.
+  Keep these in `src/` with `test/` coverage, free of local names, URLs and
+  credentials, so they can be offered upstream as focused pull requests.
+- **Local-only** changes belong to this fork's operations and are not offered
+  upstream unless upstream asks for them: loopback/config defaults, optional
+  bearer auth, the CORS allowlist, redacted request logs, `/metrics`, the local
+  start scripts and the Phase 5 fleet integration (OpenClaw provider, Calotype
+  image backend and fleet usage guides).
+
+When a change touches both, split the generic protocol fix from the local wiring
+so the upstream pull request contains only the part that stands alone. This
+fork's plan and roadmap live in `docs/plan.md`.
 
 ## Tested Tools Compatibility
 
