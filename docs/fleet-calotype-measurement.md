@@ -35,7 +35,7 @@ What the run printed:
 
 No live image was produced. The free lane is therefore measured for the local
 route, backend and Calotype lifecycle; real upstream image latency remains
-unmeasured until the client supports the current status handshake.
+unmeasured until the upstream accepts the current handshake.
 
 On 2026-12-22 the live `/status` probe measured HTTP 200 with `x-vqd-hash-1`
 present and `x-vqd-4` absent. The value is an opaque standard-base64 token
@@ -51,6 +51,12 @@ The service logs only the response header names, never header values or
 tokens, and it does not retry a missing protocol token. `test/status.test.ts`
 covers a fake 200 response with no token and a fake 200 response carrying
 `x-vqd-hash-1`.
+
+After the client learned `x-vqd-hash-1`, a live image request on 2026-12-22
+returned HTTP 502 in `1.044976` s with
+`{"error":{"message":"Upstream chat request rejected the session token (HTTP 418)","type":"upstream_error"}}`
+and wrote no image; see
+[live-upstream-verification.md](live-upstream-verification.md).
 
 ## Status probe
 

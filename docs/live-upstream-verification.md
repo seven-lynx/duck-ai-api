@@ -61,3 +61,31 @@ The server log shows the route walked its bounded fallback chain
 answered HTTP 418 for each candidate and the local route returned the final 502.
 No assistant text was produced. The upstream refusal is recorded as measured and
 the fallback wording in `docs/fleet-usage.md` remains the documented behaviour.
+
+## Image
+
+Request body: one image generation request for the image-capable model
+`gpt-4o-mini`, asking for a base64 image.
+
+```json
+{"model":"gpt-4o-mini","prompt":"A simple red circle centered on a white background","n":1,"size":1024x1024,"response_format":"b64_json"}
+```
+
+Command:
+
+```powershell
+curl.exe -s --max-time 90 -o "$env:TEMP\duck-live-image.json" -w "HTTP_STATUS:%{http_code} TIME_TOTAL:%{time_total} SIZE_DOWNLOAD:%{size_download}`n" -H "content-type: application/json" --data-binary "@$env:TEMP\duck-live-image.json.body" http://127.0.0.1:4141/v1/images/generations
+```
+
+Result: local HTTP 502 in `1.044976` s, response size 107 bytes, requested
+model `gpt-4o-mini`. Response shape: `{error: {message, type}}` with no
+`data` array. Exact response body:
+
+```json
+{"error":{"message":"Upstream chat request rejected the session token (HTTP 418)","type":"upstream_error"}}
+```
+
+The image route does not use a fallback chain; it sent the image prompt to the
+upstream chat request for `gpt-4o-mini`, the upstream answered HTTP 418, and the
+route returned 502. No image was written to disk and no base64 image data was
+returned. The image fallback wording in `docs/fleet-usage.md` still applies.
