@@ -1,6 +1,7 @@
 import consola from "consola"
 import { Hono, type Context } from "hono"
 
+import { linkRequestAbort, type AbortLink } from "~/lib/abort"
 import {
   InvalidRequestError,
   UpstreamRateLimitError,
@@ -32,34 +33,9 @@ import { handleStreaming, type ChatStream } from "./stream"
 
 export const completionRoutes = new Hono()
 
-interface AbortLink {
-  signal: AbortSignal
-  abort: () => void
-  cleanup: () => void
-}
-
 interface ResolvedChat {
   stream: ChatStream
   model: string
-}
-
-function linkRequestAbort(requestSignal: AbortSignal): AbortLink {
-  const controller = new AbortController()
-  const onAbort = () => {
-    controller.abort()
-  }
-  if (requestSignal.aborted) controller.abort()
-  else requestSignal.addEventListener("abort", onAbort, { once: true })
-
-  return {
-    signal: controller.signal,
-    abort: () => {
-      controller.abort()
-    },
-    cleanup: () => {
-      requestSignal.removeEventListener("abort", onAbort)
-    },
-  }
 }
 
 function parseRequestPayload(raw: unknown): ExpectedChatCompletionPayload {
