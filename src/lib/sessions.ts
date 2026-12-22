@@ -156,10 +156,15 @@ export function needsSessionRefresh(status: number): boolean {
   return status === 418 || status === 429
 }
 
+export interface SessionRefreshBudget {
+  used: boolean
+}
+
 export interface SessionRefreshOptions {
   store: SessionStore
   sessionId: string
   refresh: (session: Session) => Promise<VqdToken>
+  refreshBudget?: SessionRefreshBudget
 }
 
 export interface SessionRefreshResult<T> {
@@ -170,7 +175,10 @@ export interface SessionRefreshResult<T> {
 
 /**
  * Runs one upstream request with a session. On 418/429 it refreshes the VQD token
- * once and retries; a second 418/429 is returned to the caller as the failure.
+ * once and retries. A shared `refreshBudget` caps that refresh at one per caller
+ * request across fallback candidates; once spent, a later 418/429 is returned
+ * without refreshing or retrying. A second 418/429 is returned to the caller as
+ * the failure.
  */
 export async function requestWithSessionRefresh<T extends { status: number }>(
   options: SessionRefreshOptions,
@@ -185,6 +193,10 @@ export async function requestWithSessionRefresh<T extends { status: number }>(
   if (!needsSessionRefresh(result.status)) {
     return { result, session, refreshed: false }
   }
+  if (options.refreshBudget?.used === true) {
+    return { result, session, refreshed: false }
+  }
+  if (options.refreshBudget !== undefined) options.refreshBudget.used = true
 
   const token = await options.refresh(session)
   const refreshed = options.store.refresh(options.sessionId, token)

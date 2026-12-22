@@ -108,6 +108,13 @@ export class UpstreamResponseError extends ApiError {
   }
 }
 
+export class SessionTokenRejectedError extends UpstreamResponseError {
+  constructor(message: string) {
+    super(message)
+    this.name = "SessionTokenRejectedError"
+  }
+}
+
 export function parseRetryAfter(
   value: string | null | undefined,
 ): number | undefined {
@@ -139,7 +146,7 @@ export function errorFromUpstreamResponse(
     )
   }
   if (status === 418) {
-    return new UpstreamResponseError(
+    return new SessionTokenRejectedError(
       `${context} rejected the session token (HTTP 418)`,
     )
   }

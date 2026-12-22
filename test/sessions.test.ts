@@ -147,6 +147,42 @@ void test("refreshes once on 429 and returns a second failure without looping", 
   assert.equal(store.get("conversation-1")?.token, "fresh-token")
 })
 
+void test("spends a shared refresh budget only once across requests", async () => {
+  const store = new SessionStore()
+  store.create(vqd4("stale-token"), "conversation-1")
+
+  const budget = { used: false }
+  let refreshCalls = 0
+  let firstRequests = 0
+  let secondRequests = 0
+  const options = {
+    store,
+    sessionId: "conversation-1",
+    refreshBudget: budget,
+    refresh: () => {
+      refreshCalls++
+      return Promise.resolve(vqd4("fresh-token"))
+    },
+  }
+
+  const first = await requestWithSessionRefresh(options, () => {
+    firstRequests++
+    return Promise.resolve({ status: firstRequests === 1 ? 418 : 200 })
+  })
+  const second = await requestWithSessionRefresh(options, () => {
+    secondRequests++
+    return Promise.resolve({ status: 418 })
+  })
+
+  assert.equal(first.refreshed, true)
+  assert.equal(firstRequests, 2)
+  assert.equal(second.refreshed, false)
+  assert.equal(second.result.status, 418)
+  assert.equal(secondRequests, 1)
+  assert.equal(refreshCalls, 1)
+  assert.equal(budget.used, true)
+})
+
 void test("does not refresh on a successful response", async () => {
   const store = new SessionStore()
   store.create(vqd4("token"), "conversation-1")

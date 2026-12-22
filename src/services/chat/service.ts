@@ -5,7 +5,11 @@ import type { UpstreamClient } from "~/services/upstream/client"
 
 import { UpstreamResponseError, errorFromUpstreamResponse } from "~/lib/errors"
 import { createCookie } from "~/lib/headers"
-import { SessionNotFoundError, type Session } from "~/lib/sessions"
+import {
+  SessionNotFoundError,
+  type Session,
+  type SessionRefreshBudget,
+} from "~/lib/sessions"
 import { state } from "~/lib/state"
 import { getVqdToken } from "~/services/status/service"
 import { getUpstreamClient } from "~/services/upstream/instance"
@@ -15,6 +19,7 @@ export const DEFAULT_SESSION_ID = "default"
 export interface ChatCompletionOptions {
   signal?: AbortSignal
   sessionId?: string
+  refreshBudget?: SessionRefreshBudget
 }
 
 export interface ChatCompletionResult {
@@ -59,6 +64,7 @@ export async function chatCompletion(
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       }),
       refresh: () => getVqdToken(),
+      refreshBudget: options.refreshBudget,
     })
 
   let result: Awaited<ReturnType<typeof run>>

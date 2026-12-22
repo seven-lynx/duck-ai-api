@@ -16,6 +16,7 @@ import {
   SessionStore,
   requestWithSessionRefresh,
   type Session,
+  type SessionRefreshBudget,
   type VqdToken,
 } from "~/lib/sessions"
 
@@ -44,6 +45,7 @@ export interface SessionRequestOptions {
   sessionId: string
   init?: RequestInit | ((session: Session) => RequestInit)
   refresh: (session: Session) => Promise<VqdToken>
+  refreshBudget?: SessionRefreshBudget
 }
 
 interface ResolvedUpstreamOptions {
@@ -185,6 +187,7 @@ export class UpstreamClient {
         store: this.sessions,
         sessionId: options.sessionId,
         refresh: options.refresh,
+        refreshBudget: options.refreshBudget,
       },
       (session) => this.request(path, initFor(session)),
     )
