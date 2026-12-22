@@ -147,6 +147,105 @@ void test("refreshes once on 429 and returns a second failure without looping", 
   assert.equal(store.get("conversation-1")?.token, "fresh-token")
 })
 
+void test("cancels the first 418/429 response body before refreshing and retrying", async () => {
+  for (const status of [418, 429] as const) {
+    const store = new SessionStore()
+    store.create(vqd4("stale-token"), "conversation-1")
+
+    const order: Array<string> = []
+    let requests = 0
+    const result = await requestWithSessionRefresh(
+      {
+        store,
+        sessionId: "conversation-1",
+        refresh: () => {
+          order.push("refresh")
+          return Promise.resolve(vqd4("fresh-token"))
+        },
+      },
+      () => {
+        requests++
+        order.push(`request-${requests}`)
+        if (requests === 1) {
+          return Promise.resolve({
+            status,
+            body: {
+              cancel: () => {
+                order.push("cancel")
+                return Promise.resolve()
+              },
+            },
+          })
+        }
+        return Promise.resolve({ status: 200 })
+      },
+    )
+
+    assert.deepEqual(order, ["request-1", "cancel", "refresh", "request-2"])
+    assert.equal(result.refreshed, true)
+    assert.equal(result.result.status, 200)
+  }
+})
+
+void test("still refreshes when cancelling the first body fails", async () => {
+  const store = new SessionStore()
+  store.create(vqd4("stale-token"), "conversation-1")
+
+  let requests = 0
+  const result = await requestWithSessionRefresh(
+    {
+      store,
+      sessionId: "conversation-1",
+      refresh: () => Promise.resolve(vqd4("fresh-token")),
+    },
+    () => {
+      requests++
+      if (requests === 1) {
+        return Promise.resolve({
+          status: 418,
+          body: {
+            cancel: () => Promise.reject(new Error("body locked")),
+          },
+        })
+      }
+      return Promise.resolve({ status: 200 })
+    },
+  )
+
+  assert.equal(requests, 2)
+  assert.equal(result.refreshed, true)
+  assert.equal(result.result.status, 200)
+})
+
+void test("returns a failure body without cancelling it when the refresh budget is spent", async () => {
+  const store = new SessionStore()
+  store.create(vqd4("stale-token"), "conversation-1")
+
+  let cancelCalls = 0
+  const result = await requestWithSessionRefresh(
+    {
+      store,
+      sessionId: "conversation-1",
+      refreshBudget: { used: true },
+      refresh: () => Promise.resolve(vqd4("unused")),
+    },
+    () =>
+      Promise.resolve({
+        status: 418,
+        body: {
+          cancel: () => {
+            cancelCalls++
+            return Promise.resolve()
+          },
+        },
+      }),
+  )
+
+  assert.equal(result.refreshed, false)
+  assert.equal(result.result.status, 418)
+  assert.equal(cancelCalls, 0)
+})
+
 void test("spends a shared refresh budget only once across requests", async () => {
   const store = new SessionStore()
   store.create(vqd4("stale-token"), "conversation-1")

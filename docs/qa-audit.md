@@ -27,7 +27,7 @@ Cells name the test file and test that covers the behavior. "Gap" points to a fi
 | `POST /v1/chat/completions` streaming | `test/chat.test.ts` "streams SSE chunks with OpenAI shape and a stop finish reason" | `test/chat.test.ts` non-streaming `stream` omitted/false; `stream` type validation is G6 | malformed chunk -> SSE error event in `test/chat.test.ts`; truncated stream -> flushed chunk and SSE error in `test/chat-truncated.test.ts` | client abort closes upstream in `test/chat-transport.test.ts`; 418/429 shared refresh and fallback in `test/chat-418.test.ts` |
 | `POST /v1/images/generations` | `test/images-route.test.ts` markdown data URI -> `b64_json`; URL image; `/images/generations` alias; `response_format: "url"` | `test/images-route.test.ts` "rejects invalid prompts, sizes, models and formats with 400" (empty prompt, size, n, model, format, bad JSON) | `test/images-route.test.ts` "reports 502 when the chat reply has no image"; timeout -> 504 | no image-route 418/429 or 503 test (G6); `b64_json` with URL result is G4 |
 | Image parsing (`src/lib/images.ts`) | `test/images.test.ts` "parses markdown, html, bare data URI and bare image URLs in order" | dedupe and ordering asserted in same test; `test/images.test.ts` "returns the first inline image" | `test/images.test.ts` "ignores non-image links and malformed data URIs" | `test/images.test.ts` "converts a parsed image to the requested OpenAI shape"; URL result with `b64_json` is G4 |
-| Sessions (`src/lib/sessions.ts`) | `test/sessions.test.ts` create/get/refresh/token header | TTL exact boundary (`now = ttl` expires), 30 min default, LRU eviction | missing session rejects in `test/sessions.test.ts`; 429 once without looping | 418 refresh once and shared refresh budget in `test/sessions.test.ts` and `test/chat-418.test.ts`; response-body cleanup on refresh is G3 |
+| Sessions (`src/lib/sessions.ts`) | `test/sessions.test.ts` create/get/refresh/token header | TTL exact boundary (`now = ttl` expires), 30 min default, LRU eviction | missing session rejects in `test/sessions.test.ts`; 429 once without looping | 418 refresh once and shared refresh budget in `test/sessions.test.ts` and `test/chat-418.test.ts`; first 418/429 body cancel in `test/sessions.test.ts` "cancels the first 418/429 response body before refreshing and retrying" |
 | Upstream client retry/queue/timeout | `test/upstream-client.test.ts` retries 503/500 with backoff `[10, 20]` | four in-flight limit with queue drain; queue overflow with Retry-After | exhausted statuses and network failures; timeout with `retries: 0` -> 504 | timeout retry behavior is G1; 408 retry and abort-while-queued are G6 |
 | Status/VQD handshake | `test/status.test.ts` 200 with `x-vqd-hash-1`; `test/chat.test.ts` sends hash header | prefers `x-vqd-4` when both headers present; keeps older `x-vqd-4` | `test/status.test.ts` missing both headers -> typed 502, one request, secrets not logged; route walks bounded fallback in `test/chat.test.ts` | 418 token rotation in `test/chat.test.ts` and `test/chat-418.test.ts` |
 | Safety: auth/CORS/logs | `test/safety.test.ts` bearer extract/match; open routes without key; CORS allow/block/preflight | lowercase `bearer`, extra spaces, trailing query values; `test/metrics.test.ts` `/metrics` requires bearer | wrong bearer 401 with `WWW-Authenticate`; cross-origin without allowlist gets no header | `test/safety.test.ts` logs redacted path/model and no prompt/query secret; control-char truncation and inbound `x-request-id` are G6 |
@@ -77,11 +77,20 @@ Fix: `src/routes/chat-completions/route.ts` now tracks `[DONE]` and throws
 `test/chat-truncated.test.ts` "returns 502 when a non-streaming upstream stream ends without
 [DONE]" and "flushes the last chunk and sends an SSE error when the stream ends without [DONE]".
 
-### G3 - Medium: first 418/429 response body is not discarded before session refresh
+### G3 - Medium (fixed in `13-fix-f3-cancel-the-first-418-429-response-body-be/01-fix-f3-cancel-the-first-418-429-response-body-be`): first 418/429 response body is not discarded before session refresh
 
 `src/lib/sessions.ts:192-207` reads the first response status, then refreshes and retries without
 cancelling the first response body. Repeated 418/429 responses can retain sockets/response bodies
 until GC. No test asserts cancellation of the first response.
+
+Fix: `requestWithSessionRefresh` in `src/lib/sessions.ts` now cancels the first 418/429 response
+body before refreshing the token and retrying, ignoring cancellation errors; a failure response
+returned to the caller (second 418/429 or spent refresh budget) is left for the caller to
+cancel. Regression tests: `test/sessions.test.ts` "cancels the first 418/429 response body
+before refreshing and retrying" observes `body.cancel()` before refresh and retry,
+"still refreshes when cancelling the first body fails" covers a rejecting cancel, and
+"returns a failure body without cancelling it when the refresh budget is spent" covers the
+returned failure.
 
 ### G4 - Medium: `response_format: "b64_json"` with a URL image returns `url`
 
@@ -129,8 +138,9 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
    detect an upstream stream that ends without `[DONE]` and surface an error (non-streaming
    502, streaming SSE error), and flush the last buffered chunk rather than returning silent
    partial success or an empty stream. Regression tests added in `test/chat-truncated.test.ts`.
-3. **F3 (G3)**: cancel the first 418/429 response body before refreshing and retrying, with a test
-   using a response whose `body.cancel` is observed.
+3. **F3 (G3, fixed in `13-fix-f3-cancel-the-first-418-429-response-body-be/01-fix-f3-cancel-the-first-418-429-response-body-be`)**:
+   cancel the first 418/429 response body before refreshing and retrying, with regression tests
+   in `test/sessions.test.ts` observing `body.cancel()`.
 4. **F4 (G4)**: return an explicit error or document/handle `b64_json` when the upstream only
    provides a URL, with route and unit coverage.
 5. **F5 (G5)**: add focused CLI tests for `scripts/probe-status.mjs` (including no-secret output
@@ -146,4 +156,6 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 - F2 fixed in `src/routes/chat-completions/route.ts` and `src/routes/chat-completions/stream.ts`
   with regression tests in `test/chat-truncated.test.ts`; the step Verify (`pnpm test`) proves
   the suite stays green.
-- F3-F6 remain open as documented above.
+- F3 fixed in `src/lib/sessions.ts` with regression tests in `test/sessions.test.ts`; the step
+  Verify (`pnpm test` and the docs check) proves the suite stays green.
+- F4-F6 remain open as documented above.

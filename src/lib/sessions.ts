@@ -160,6 +160,15 @@ export interface SessionRefreshBudget {
   used: boolean
 }
 
+export interface CancellableBody {
+  cancel: () => unknown
+}
+
+export interface SessionRefreshTarget {
+  status: number
+  body?: CancellableBody | null
+}
+
 export interface SessionRefreshOptions {
   store: SessionStore
   sessionId: string
@@ -178,9 +187,9 @@ export interface SessionRefreshResult<T> {
  * once and retries. A shared `refreshBudget` caps that refresh at one per caller
  * request across fallback candidates; once spent, a later 418/429 is returned
  * without refreshing or retrying. A second 418/429 is returned to the caller as
- * the failure.
+ * the failure. The first 418/429 response body is cancelled before the refresh.
  */
-export async function requestWithSessionRefresh<T extends { status: number }>(
+export async function requestWithSessionRefresh<T extends SessionRefreshTarget>(
   options: SessionRefreshOptions,
   request: (session: Session) => Promise<T>,
 ): Promise<SessionRefreshResult<T>> {
@@ -198,6 +207,8 @@ export async function requestWithSessionRefresh<T extends { status: number }>(
   }
   if (options.refreshBudget !== undefined) options.refreshBudget.used = true
 
+  await cancelResponseBody(result)
+
   const token = await options.refresh(session)
   const refreshed = options.store.refresh(options.sessionId, token)
   if (refreshed === undefined) {
@@ -206,4 +217,13 @@ export async function requestWithSessionRefresh<T extends { status: number }>(
 
   const retried = await request(refreshed)
   return { result: retried, session: refreshed, refreshed: true }
+}
+
+async function cancelResponseBody(target: SessionRefreshTarget): Promise<void> {
+  try {
+    await target.body?.cancel()
+  } catch {
+    // The first response is only being dropped; a body that cannot be
+    // cancelled is already unusable for the retry.
+  }
 }
