@@ -3,13 +3,14 @@ import { cors } from "hono/cors"
 
 import { getConfig } from "./config"
 import { bearerAuth } from "./lib/auth"
-import { MAX_CONCURRENT_REQUESTS } from "./lib/constants"
+import { renderMetrics } from "./lib/metrics"
 import { MODELS } from "./lib/models"
 import { requestLogger } from "./lib/request-log"
 import { VERSION } from "./lib/version"
 import { completionRoutes } from "./routes/chat-completions/route"
 import { imageRoutes } from "./routes/images/route"
 import { modelRoutes } from "./routes/models/route"
+import { getUpstreamClient } from "./services/upstream/instance"
 
 export const server = new Hono()
 
@@ -30,15 +31,33 @@ server.use(bearerAuth())
 
 server.get("/", (c) => c.text("Server running"))
 
-server.get("/health", (c) =>
-  c.json({
+server.get("/health", (c) => {
+  const client = getUpstreamClient()
+  return c.json({
     status: "ok",
     version: VERSION,
     modelCount: MODELS.data.length,
-    queueDepth: 0,
-    queueMax: MAX_CONCURRENT_REQUESTS,
-  }),
-)
+    queueDepth: client.queueDepth,
+    queueMax: client.maxRequests,
+  })
+})
+
+server.get("/metrics", (c) => {
+  const client = getUpstreamClient()
+  const body = renderMetrics({
+    activeRequests: client.activeRequests,
+    queueDepth: client.queueDepth,
+    maxConcurrent: client.maxRequests,
+    maxQueued: client.maxQueuedRequests,
+    sessions: client.sessions.size,
+    maxSessions: client.sessions.capacity,
+    sessionTtlSeconds: Math.ceil(client.sessions.expirationMs / 1000),
+  })
+  return c.body(body, 200, {
+    "content-type": "text/plain; version=0.0.4; charset=utf-8",
+    "cache-control": "no-store",
+  })
+})
 
 server.route("/chat/completions", completionRoutes)
 server.route("/images/generations", imageRoutes)

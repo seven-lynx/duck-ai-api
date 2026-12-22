@@ -94,6 +94,37 @@ Both controls are optional and default to off:
 curl http://127.0.0.1:4141/health
 ```
 
+### Metrics
+
+`GET /metrics` returns Prometheus text exposition format gauges for the local
+process (it requires the bearer token when `apiKey` is configured):
+
+- `duck_ai_api_up`: 1 while the process is serving requests
+- `duck_ai_api_queue_active`: upstream requests currently in flight
+- `duck_ai_api_queue_depth`: requests waiting for a concurrency slot
+- `duck_ai_api_queue_limit`: maximum concurrent upstream requests
+- `duck_ai_api_queue_waiting_limit`: maximum queued requests before local overflow
+- `duck_ai_api_sessions`: sessions currently retained in memory
+- `duck_ai_api_sessions_limit`: maximum retained sessions
+- `duck_ai_api_session_ttl_seconds`: idle time before a session expires
+
+```sh
+curl http://127.0.0.1:4141/metrics
+```
+
+### Limits
+
+| Limit | Value | Behaviour when reached |
+| --- | --- | --- |
+| Concurrent upstream requests | 4 (`MAX_CONCURRENT_REQUESTS`) | Extra requests wait in the local queue |
+| Queued upstream requests | 16 (`MAX_QUEUED_REQUESTS`) | New requests get HTTP 429 with `Retry-After` |
+| Queue retry hint | 1s (`QUEUE_RETRY_AFTER_SECONDS`) | Sent as `Retry-After` on queue overflow or upstream 429 |
+| Upstream timeout | 30s (`UPSTREAM_TIMEOUT_MS`) | The request gets HTTP 504 |
+| Upstream retries | 2 (`UPSTREAM_MAX_RETRIES`) | Retry with 250ms exponential backoff on 408/5xx |
+| Session idle TTL | 30 min (`DEFAULT_SESSION_TTL_MS`) | Idle sessions are pruned |
+| Retained sessions | 64 (`DEFAULT_MAX_SESSIONS`) | The least recently used session is evicted |
+| Image batch size | 1 (`n`) | Other values are rejected with HTTP 400 |
+
 ## Tested Tools Compatibility
 
 | Tool                                                             | Status | Notes                                                                 |
