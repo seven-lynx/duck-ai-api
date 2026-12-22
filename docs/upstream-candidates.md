@@ -250,6 +250,63 @@ fleet glue. They are the candidate scope for the `upstream-candidate` branch.
    Never push to `ericc-ch/duck-ai-api` and never open the upstream PR from
    this run.
 
+## Candidate branch record
+
+Created on 2026-12-22 from `upstream/master`
+(`6da54b7b9fbf7d561509bccb0b349f78b1377f54`, tag `v0.0.7`), with `master`
+left untouched at `e568e64`:
+
+- Branch: `upstream-candidate` (local only; not merged, not pushed to
+  upstream, and no upstream PR opened)
+- Commit list (`git log --oneline upstream/master..upstream-candidate`):
+  - `b36b248` feat: add VQD handshake, streaming, images and model compatibility
+- Full commit: `b36b248cec849e7b28646f3476cce31f1f87f582`
+- Files changed: 34 files, 3832 insertions, 184 deletions. Generic source,
+  focused tests, the fake upstream fixture, protocol notes and the minimal
+  test/typecheck scripts only. No `src/config.ts`, `src/lib/auth.ts`,
+  `src/lib/request-log.ts`, `src/lib/metrics.ts`, `src/lib/version.ts`,
+  `fleet/`, `rundown.*`, `docs/plan.md`, or fork-only docs/tests.
+- Adaptations from the fork: `src/lib/constants.ts` exports `BASE_URL` plus
+  the queue/timeout/retry constants; `src/services/upstream/client.ts` and
+  `instance.ts` default to `BASE_URL` instead of fork config;
+  `src/server.ts` keeps the upstream Hono/default CORS/logger baseline and
+  adds only the image routes; `package.json` adds only `test` and
+  `typecheck`; `tsconfig.json` excludes `dist` and `node_modules`.
+
+Test output on the candidate branch (run from the worktree at
+`b36b248`):
+
+```text
+$ pnpm test
+ℹ tests 65
+ℹ suites 0
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1076.2301
+$ pnpm typecheck
+exit 0
+$ pnpm lint
+exit 0
+```
+
+How to open the upstream PR later (only after owner approval; not done in
+this run):
+
+1. Push the candidate branch to a contributor fork, for example
+   `git push origin upstream-candidate` (origin is
+   `seven-lynx/duck-ai-api`). Never push it to `upstream`
+   (`ericc-ch/duck-ai-api`).
+2. Open one PR from the fork branch to `ericc-ch/duck-ai-api:master` with a
+   title such as `feat: add VQD handshake, streaming, images and model
+   compatibility`, and a body naming the generic behavior, focused tests,
+   known risks and the absence of runtime dependency changes. Use the
+   upstream repository only when opening, after approval.
+3. Re-run `pnpm test`, `pnpm typecheck` and `pnpm lint` on the branch before
+   requesting review.
+
 ## Open risks for a maintainer review
 
 - Live upstream 418 rejection semantics remain unverified; fresh tokens still
