@@ -1,3 +1,5 @@
 import config from "@echristian/eslint-config"
 
-export default config()
+export default config({
+  ignores: ["scripts/badges.mjs", "rundown.mjs"],
+})
