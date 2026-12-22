@@ -104,6 +104,43 @@ void test("times out a stalled upstream request", async () => {
   assert.equal(client.activeRequests, 0)
 })
 
+void test("does not retry a timed-out upstream request", async () => {
+  let calls = 0
+  const delays: Array<number> = []
+  const client = new UpstreamClient({
+    baseUrl: "http://upstream.test/duckchat/v1",
+    timeoutMs: 20,
+    retries: 2,
+    retryDelayMs: 10,
+    sleep: (ms) => {
+      delays.push(ms)
+      return Promise.resolve()
+    },
+    fetchImpl: (_input, init) => {
+      calls++
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            reject(new Error("aborted"))
+          },
+          { once: true },
+        )
+      })
+    },
+  })
+
+  await assert.rejects(client.request("/chat"), (error: unknown) => {
+    assert.ok(error instanceof UpstreamTimeoutError)
+    assert.equal(error.status, 504)
+    return true
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(delays, [])
+  assert.equal(client.activeRequests, 0)
+  assert.equal(client.queueDepth, 0)
+})
+
 void test("maps exhausted network failures to an unavailable upstream error", async () => {
   let calls = 0
   const client = new UpstreamClient({
