@@ -1,13 +1,15 @@
 import consola from "consola"
 
 import { UpstreamResponseError, errorFromUpstreamResponse } from "~/lib/errors"
+import { VQD4_HEADER, VQD_HASH_HEADER, type VqdToken } from "~/lib/sessions"
 import { state } from "~/lib/state"
 import { getUpstreamClient } from "~/services/upstream/instance"
 
 /**
- * Mainly used to fetch x-vqd-4 token.
+ * Mainly used to fetch the status VQD token.
  *
- * Send `x-vqd-accept: 1` and the server will respond with `x-vqd-4` in the headers
+ * Send `x-vqd-accept: 1` and the server responds with `x-vqd-hash-1` on current
+ * upstreams, or `x-vqd-4` on older ones, in the headers.
  */
 export async function getStatus() {
   const response = await getUpstreamClient().request("/status", {
@@ -45,15 +47,18 @@ export async function getStatus() {
   }
 }
 
-export async function getXqvd4() {
+export async function getVqdToken(): Promise<VqdToken> {
   const { headers, status, contentType } = await getStatus()
-  const xqvd4 = headers.get("x-vqd-4")
 
-  if (!xqvd4) {
-    throw missingVqdHeaderError(headers, status, contentType)
-  }
+  // Older upstreams still answer with x-vqd-4; keep preferring it when both
+  // headers are present so an older response keeps its protocol.
+  const vqd4 = headers.get(VQD4_HEADER)
+  if (vqd4) return { header: VQD4_HEADER, value: vqd4 }
 
-  return xqvd4
+  const vqdHash1 = headers.get(VQD_HASH_HEADER)
+  if (vqdHash1) return { header: VQD_HASH_HEADER, value: vqdHash1 }
+
+  throw missingVqdHeaderError(headers, status, contentType)
 }
 
 function missingVqdHeaderError(
@@ -69,13 +74,11 @@ function missingVqdHeaderError(
     names.push(name)
   })
   const headerNames = names.sort().join(", ")
-  consola.error(
-    `Upstream status response is missing the x-vqd-4 header (${identity}); response header names: ${headerNames}`,
-  )
-  return new UpstreamResponseError(
-    `Upstream status response is missing the x-vqd-4 header (${identity})`,
-    { code: "missing_vqd_header" },
-  )
+  const message = `Upstream status response is missing the ${VQD4_HEADER} or ${VQD_HASH_HEADER} header (${identity})`
+  consola.error(`${message}; response header names: ${headerNames}`)
+  return new UpstreamResponseError(message, {
+    code: "missing_vqd_header",
+  })
 }
 
 interface StatusResponse {

@@ -16,6 +16,7 @@ import {
   SessionStore,
   requestWithSessionRefresh,
   type Session,
+  type VqdToken,
 } from "~/lib/sessions"
 
 export {
@@ -42,7 +43,7 @@ export interface UpstreamClientOptions {
 export interface SessionRequestOptions {
   sessionId: string
   init?: RequestInit | ((session: Session) => RequestInit)
-  refresh: (session: Session) => Promise<string>
+  refresh: (session: Session) => Promise<VqdToken>
 }
 
 interface ResolvedUpstreamOptions {

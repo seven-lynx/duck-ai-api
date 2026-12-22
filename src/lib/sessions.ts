@@ -1,9 +1,19 @@
 export const DEFAULT_SESSION_TTL_MS = 30 * 60 * 1000
 export const DEFAULT_MAX_SESSIONS = 64
 
+export const VQD4_HEADER = "x-vqd-4"
+export const VQD_HASH_HEADER = "x-vqd-hash-1"
+export type VqdHeaderName = typeof VQD4_HEADER | typeof VQD_HASH_HEADER
+
+export interface VqdToken {
+  header: VqdHeaderName
+  value: string
+}
+
 export interface Session {
   id: string
-  vqd4: string
+  token: string
+  tokenHeader: VqdHeaderName
   createdAt: number
   lastUsedAt: number
 }
@@ -62,13 +72,17 @@ export class SessionStore {
     return this.ttlMs
   }
 
-  create(vqd4: string, id: string = globalThis.crypto.randomUUID()): Session {
+  create(
+    token: VqdToken,
+    id: string = globalThis.crypto.randomUUID(),
+  ): Session {
     const now = this.now()
     this.prune(now)
 
     const existing = this.sessions.get(id)
     if (existing !== undefined) {
-      existing.vqd4 = vqd4
+      existing.token = token.value
+      existing.tokenHeader = token.header
       existing.lastUsedAt = now
       this.promote(existing)
       return existing
@@ -80,7 +94,8 @@ export class SessionStore {
 
     const session: Session = {
       id,
-      vqd4,
+      token: token.value,
+      tokenHeader: token.header,
       createdAt: now,
       lastUsedAt: now,
     }
@@ -99,10 +114,11 @@ export class SessionStore {
     return session
   }
 
-  refresh(id: string, vqd4: string): Session | undefined {
+  refresh(id: string, token: VqdToken): Session | undefined {
     const session = this.get(id)
     if (session === undefined) return undefined
-    session.vqd4 = vqd4
+    session.token = token.value
+    session.tokenHeader = token.header
     return session
   }
 
@@ -143,7 +159,7 @@ export function needsSessionRefresh(status: number): boolean {
 export interface SessionRefreshOptions {
   store: SessionStore
   sessionId: string
-  refresh: (session: Session) => Promise<string>
+  refresh: (session: Session) => Promise<VqdToken>
 }
 
 export interface SessionRefreshResult<T> {
@@ -170,8 +186,8 @@ export async function requestWithSessionRefresh<T extends { status: number }>(
     return { result, session, refreshed: false }
   }
 
-  const vqd4 = await options.refresh(session)
-  const refreshed = options.store.refresh(options.sessionId, vqd4)
+  const token = await options.refresh(session)
+  const refreshed = options.store.refresh(options.sessionId, token)
   if (refreshed === undefined) {
     throw new SessionNotFoundError(options.sessionId)
   }

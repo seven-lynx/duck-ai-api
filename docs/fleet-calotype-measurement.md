@@ -35,14 +35,22 @@ What the run printed:
 
 No live image was produced. The free lane is therefore measured for the local
 route, backend and Calotype lifecycle; real upstream image latency remains
-unmeasured until duck.ai answers the status request with `x-vqd-4` again.
+unmeasured until the client supports the current status handshake.
+
+On 2026-12-22 the live `/status` probe measured HTTP 200 with `x-vqd-hash-1`
+present and `x-vqd-4` absent. The value is an opaque standard-base64 token
+(no dots, variable length, 5612 and 6444 characters observed) and is never
+printed; see [upstream-protocol.md](upstream-protocol.md) for the measured
+header shape and the handshake. The local 502 above happened because the
+client still requires `x-vqd-4`.
 
 A status response with no `x-vqd-4` header now raises a typed
 `UpstreamResponseError` with HTTP 502 and code `missing_vqd_header`, naming the
 missing header and the upstream response identity (status and content-type).
 The service logs only the response header names, never header values or
 tokens, and it does not retry a missing protocol token. `test/status.test.ts`
-covers a fake 200 response with no token.
+covers a fake 200 response with no token and a fake 200 response carrying
+`x-vqd-hash-1`.
 
 ## Status probe
 
@@ -50,8 +58,11 @@ covers a fake 200 response with no token.
 `/status` with the same headers the client uses and prints the HTTP status,
 whether `x-vqd-4` is present, the response header names and the JSON response
 shape. It never prints cookie values, header values other than content-type,
-or the `x-vqd-4` token itself. Add `--json` for machine-readable output and
-run `node scripts/probe-status.mjs --help` for options (offline).
+or the token itself. Add `--json` for machine-readable output and run
+`node scripts/probe-status.mjs --help` for options (offline). The 2026-12-22
+run reported `status 200`, `x-vqd-4` missing, `x-vqd-hash-1` in the header
+names, and shape
+`{grant: null, secondaryStatus: string, status: string, statusV2: number}`.
 
 ## What this proves
 
