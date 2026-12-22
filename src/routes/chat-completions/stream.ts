@@ -6,7 +6,7 @@ import { streamSSE, type SSEStreamingApi } from "hono/streaming"
 
 import { UpstreamResponseError, toApiError } from "~/lib/errors"
 import {
-  parseChatChunk,
+  parseUpstreamEvent,
   type ChatCompletionChunk,
 } from "~/services/chat/service"
 
@@ -104,12 +104,10 @@ async function consumeStream(
       return { sawDone: true, prevChunk: undefined }
     }
 
+    const event = parseUpstreamEvent(message.data)
+    if (event.kind !== "text") continue
     if (prevChunk !== undefined) await writeChunk(stream, prevChunk)
-    prevChunk = buildChunk(
-      completionId,
-      options.model,
-      parseChatChunk(message.data),
-    )
+    prevChunk = buildChunk(completionId, options.model, event.chunk)
   }
 
   return { sawDone: false, prevChunk }

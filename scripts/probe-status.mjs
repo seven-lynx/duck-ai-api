@@ -5,13 +5,13 @@
 // src/services/status/service.ts (browser-like headers plus `cache-control:
 // no-store` and `x-vqd-accept: 1`), then reports the HTTP status, whether the
 // `x-vqd-4` and `x-vqd-hash-1` response headers are present, and the shape of
-// the JSON response. Header names are printed, never header values, so cookies
-// and VQD tokens cannot leak to stdout or stderr.
+// the JSON response. Header names are printed, never header values, so cookies,
+// VQD tokens and the base64 challenge script cannot leak to stdout or stderr.
 
 import { realpathSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const DEFAULT_BASE_URL = "https://duckduckgo.com/duckchat/v1"
+const DEFAULT_BASE_URL = "https://duck.ai/duckchat/v1"
 const DEFAULT_TIMEOUT_MS = 15_000
 
 const USAGE = [

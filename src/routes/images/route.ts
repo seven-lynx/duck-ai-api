@@ -17,9 +17,8 @@ import {
   resolveModelName,
   type ModelName,
 } from "~/lib/models"
-import { buildPrompt } from "~/lib/prompt"
 import {
-  chatCompletionText,
+  chatCompletionContent,
   type ChatCompletionPayload,
 } from "~/services/chat/service"
 
@@ -129,7 +128,7 @@ function buildImageChatPayload(
     messages: [
       {
         role: "user",
-        content: buildPrompt([{ role: "user", content: prompt }]),
+        content: prompt,
       },
     ],
   }
@@ -142,10 +141,16 @@ async function generateImage(
 ): Promise<Response> {
   const modelName = resolveImageModel(request.model)
   const payload = buildImageChatPayload(modelName, request.prompt)
-  const text = await chatCompletionText(payload, { signal: link.signal })
+  const content = await chatCompletionContent(payload, {
+    signal: link.signal,
+    imageGeneration: true,
+  })
   link.cleanup()
 
-  const image = firstInlineImage(text)
+  const image =
+    content.images.length > 0 ?
+      content.images[0]
+    : firstInlineImage(content.text)
   if (image === undefined) {
     throw new UpstreamResponseError("Image missing from upstream response")
   }

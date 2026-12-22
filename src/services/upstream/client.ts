@@ -127,7 +127,7 @@ function resolveOptions(
 export class UpstreamClient {
   readonly sessions: SessionStore
 
-  private readonly baseUrl: string
+  readonly baseUrl: string
   private readonly maxConcurrent: number
   private readonly maxQueued: number
   private readonly timeoutMs: number

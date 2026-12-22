@@ -54,7 +54,7 @@ Config file: pass `--config <path>` or set `DUCK_API_CONFIG`, or place
   "host": "127.0.0.1",
   "port": 4141,
   "verbose": false,
-  "baseUrl": "https://duckduckgo.com/duckchat/v1"
+  "baseUrl": "https://duck.ai/duckchat/v1"
 }
 ```
 

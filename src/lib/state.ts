@@ -1,4 +1,4 @@
-import { generateRandomHeaders, randomDcm } from "./headers"
+import { BROWSER_BASE_HEADERS, randomDcm } from "./headers"
 
 interface State {
   dcs: "1"
@@ -9,5 +9,5 @@ interface State {
 export const state: State = {
   dcs: "1",
   dcm: randomDcm(),
-  headers: generateRandomHeaders(),
+  headers: { ...BROWSER_BASE_HEADERS },
 }

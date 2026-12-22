@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  BROWSER_BASE_HEADERS,
+  BROWSER_USER_AGENT,
   STATIC_HEADERS,
   createCookie,
   generateRandomHeaders,
@@ -22,6 +24,17 @@ void test("generates dcs and dcm values within their ranges", () => {
     const dcm = randomDcm()
     assert.match(dcm, /^[0-8]$/)
   }
+})
+
+void test("uses one consistent Chromium fingerprint for upstream requests", () => {
+  assert.equal(BROWSER_BASE_HEADERS["User-Agent"], BROWSER_USER_AGENT)
+  assert.match(BROWSER_USER_AGENT, /Chrome\/134\.0\.0\.0/)
+  assert.match(
+    BROWSER_BASE_HEADERS["Sec-Ch-UA"] ?? "",
+    /Google Chrome";v="134"/,
+  )
+  assert.equal(BROWSER_BASE_HEADERS.Origin, "https://duck.ai")
+  assert.equal(BROWSER_BASE_HEADERS.Referer, "https://duck.ai/")
 })
 
 void test("generates browser-like headers with the required values", () => {

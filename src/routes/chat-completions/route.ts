@@ -21,7 +21,7 @@ import {
 import { buildPrompt } from "~/lib/prompt"
 import {
   chatCompletion,
-  parseChatChunk,
+  parseUpstreamEvent,
   type ChatCompletionPayload,
 } from "~/services/chat/service"
 
@@ -175,9 +175,10 @@ const handleNonStreaming = async (options: { c: Context } & ResolvedChat) => {
       break
     }
 
-    expectedResponse.choices[0].message.content += parseChatChunk(
-      message.data,
-    ).message
+    const event = parseUpstreamEvent(message.data)
+    if (event.kind === "text") {
+      expectedResponse.choices[0].message.content += event.chunk.message
+    }
   }
   if (!sawDone) {
     throw new UpstreamResponseError("Upstream chat stream ended without [DONE]")

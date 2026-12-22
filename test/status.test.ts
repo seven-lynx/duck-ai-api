@@ -1,5 +1,6 @@
 import consola from "consola"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import test, { type TestContext } from "node:test"
 
 import { UpstreamResponseError } from "../src/lib/errors.ts"
@@ -10,6 +11,10 @@ import { setUpstreamClient } from "../src/services/upstream/instance.ts"
 const SECRET_COOKIE = "session=super-secret-cookie"
 const SECRET_VALUE = "super-secret-value"
 const SECRET_HASH = "super-secret-vqd-hash"
+
+function sha256Base64(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("base64")
+}
 
 function captureConsolaError(t: TestContext): Array<string> {
   const mutable = consola as unknown as {
@@ -99,6 +104,29 @@ void test("prefers x-vqd-4 when both status headers are present", async (t: Test
   const token = await getVqdToken()
 
   assert.deepEqual(token, { header: "x-vqd-4", value: "vqd-4-token" })
+})
+
+void test("solves a base64 x-vqd-hash-1 challenge before returning the token", async (t: TestContext) => {
+  const script = `(async function(){return {"client_hashes":["ua-test","7"],"signals":{},"meta":{"v":"4","challenge_id":"c-1","timestamp":"2"}};})()`
+  const challenge = Buffer.from(script, "utf8").toString("base64")
+  useStatusClient(t, { "x-vqd-hash-1": challenge, "set-cookie": SECRET_COOKIE })
+
+  const token = await getVqdToken()
+
+  assert.equal(token.header, "x-vqd-hash-1")
+  assert.notEqual(token.value, challenge)
+  const solved = JSON.parse(
+    Buffer.from(token.value, "base64").toString("utf8"),
+  ) as {
+    client_hashes: Array<string>
+    meta: { origin: string; challenge_id: string }
+  }
+  assert.deepEqual(solved.client_hashes, [
+    sha256Base64("ua-test"),
+    sha256Base64("7"),
+  ])
+  assert.equal(solved.meta.origin, "http://upstream.test")
+  assert.equal(solved.meta.challenge_id, "c-1")
 })
 
 void test("throws a typed missing-header error without logging secret values", async (t: TestContext) => {
