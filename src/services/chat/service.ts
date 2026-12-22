@@ -7,7 +7,7 @@ import { UpstreamResponseError, errorFromUpstreamResponse } from "~/lib/errors"
 import { createCookie } from "~/lib/headers"
 import { SessionNotFoundError, type Session } from "~/lib/sessions"
 import { state } from "~/lib/state"
-import { getXqvd4 } from "~/services/status/service"
+import { getVqdToken } from "~/services/status/service"
 import { getUpstreamClient } from "~/services/upstream/instance"
 
 export const DEFAULT_SESSION_ID = "default"
@@ -29,7 +29,7 @@ function ensureSession(
   const existing = client.sessions.get(sessionId)
   if (existing !== undefined) return Promise.resolve(existing)
 
-  return getXqvd4().then((vqd4) => client.sessions.create(vqd4, sessionId))
+  return getVqdToken().then((token) => client.sessions.create(token, sessionId))
 }
 
 export async function chatCompletion(
@@ -49,7 +49,7 @@ export async function chatCompletion(
           ...state.headers,
           accept: "text/event-stream",
           "content-type": "application/json",
-          "x-vqd-4": session.vqd4,
+          [session.tokenHeader]: session.token,
           cookie: createCookie({
             dcs: state.dcs,
             dcm: state.dcm,
@@ -58,7 +58,7 @@ export async function chatCompletion(
         body: JSON.stringify(payload),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       }),
-      refresh: () => getXqvd4(),
+      refresh: () => getVqdToken(),
     })
 
   let result: Awaited<ReturnType<typeof run>>
@@ -67,8 +67,8 @@ export async function chatCompletion(
   } catch (error) {
     if (!(error instanceof SessionNotFoundError)) throw error
     // The session expired or was evicted between the check and the request: recreate it once.
-    const vqd4 = await getXqvd4()
-    client.sessions.create(vqd4, sessionId)
+    const token = await getVqdToken()
+    client.sessions.create(token, sessionId)
     result = await run()
   }
 

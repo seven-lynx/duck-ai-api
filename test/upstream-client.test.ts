@@ -213,7 +213,7 @@ void test("rejects overflow with a 429 queue error and Retry-After value", async
 
 void test("refreshes the session once on 418 and retries the request", async () => {
   const store = new SessionStore()
-  store.create("stale-token", "conversation-1")
+  store.create({ header: "x-vqd-4", value: "stale-token" }, "conversation-1")
   const seenTokens: Array<string> = []
   let refreshCalls = 0
 
@@ -232,10 +232,10 @@ void test("refreshes the session once on 418 and retries the request", async () 
 
   const result = await client.requestWithSession("/chat", {
     sessionId: "conversation-1",
-    init: (session) => ({ headers: { "x-vqd-4": session.vqd4 } }),
+    init: (session) => ({ headers: { [session.tokenHeader]: session.token } }),
     refresh: () => {
       refreshCalls++
-      return Promise.resolve("fresh-token")
+      return Promise.resolve({ header: "x-vqd-4", value: "fresh-token" })
     },
   })
 
@@ -243,6 +243,6 @@ void test("refreshes the session once on 418 and retries the request", async () 
   assert.deepEqual(seenTokens, ["stale-token", "fresh-token"])
   assert.equal(result.refreshed, true)
   assert.equal(result.response.status, 200)
-  assert.equal(result.session.vqd4, "fresh-token")
-  assert.equal(store.get("conversation-1")?.vqd4, "fresh-token")
+  assert.equal(result.session.token, "fresh-token")
+  assert.equal(store.get("conversation-1")?.token, "fresh-token")
 })

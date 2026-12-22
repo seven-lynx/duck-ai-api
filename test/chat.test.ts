@@ -138,6 +138,97 @@ void test("refreshes the session once on 418 and retries the chat", async (t) =>
   assert.equal(statuses.length, 2)
 })
 
+void test("uses x-vqd-hash-1 when the status response carries it", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdHeader: "x-vqd-hash-1",
+    vqd: "hash-token",
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 1)
+  assert.equal(chats[0].headers["x-vqd-hash-1"], "hash-token")
+  assert.equal(chats[0].headers["x-vqd-4"], undefined)
+  const statuses = upstream.requests.filter((item) =>
+    item.path.endsWith("/status"),
+  )
+  assert.equal(statuses.length, 1)
+})
+
+void test("keeps x-vqd-4 for older status responses", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdHeader: "x-vqd-4",
+    vqd: "old-vqd-4",
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 1)
+  assert.equal(chats[0].headers["x-vqd-4"], "old-vqd-4")
+  assert.equal(chats[0].headers["x-vqd-hash-1"], undefined)
+})
+
+void test("refreshes a session once when x-vqd-hash-1 is rotated on 418", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdHeader: "x-vqd-hash-1",
+    vqdSequence: ["old-hash", "new-hash"],
+    chatResponses: [{ status: 418 }, { status: 200 }],
+  })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 200)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+  assert.equal(chats[0].headers["x-vqd-hash-1"], "old-hash")
+  assert.equal(chats[1].headers["x-vqd-hash-1"], "new-hash")
+  assert.equal(chats[0].headers["x-vqd-4"], undefined)
+  assert.equal(chats[1].headers["x-vqd-4"], undefined)
+  const statuses = upstream.requests.filter((item) =>
+    item.path.endsWith("/status"),
+  )
+  assert.equal(statuses.length, 2)
+})
+
+void test("fails with a typed missing-header error when status has neither token header", async (t) => {
+  const { upstream } = await setup(t, { vqdHeader: null })
+
+  const response = await postChat({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "hi" }],
+  })
+
+  assert.equal(response.status, 502)
+  const body = (await response.json()) as {
+    error: { type: string; code?: string; message: string }
+  }
+  assert.equal(body.error.type, "upstream_error")
+  assert.equal(body.error.code, "missing_vqd_header")
+  assert.match(body.error.message, /x-vqd-4/)
+  assert.match(body.error.message, /x-vqd-hash-1/)
+  // The route walks its bounded model fallback chain (three candidates), and
+  // each candidate asks /status once; no chat request is sent without a token.
+  const statuses = upstream.requests.filter((item) =>
+    item.path.endsWith("/status"),
+  )
+  assert.equal(statuses.length, 3)
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 0)
+})
+
 void test("maps an upstream 429 after refresh to 429 with Retry-After", async (t) => {
   const { upstream } = await setup(t, {
     vqdSequence: ["old-token", "new-token"],

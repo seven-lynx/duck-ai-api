@@ -27,9 +27,12 @@ export interface FakeChatResponse {
   delayMs?: number
 }
 
+export type FakeVqdHeader = "x-vqd-4" | "x-vqd-hash-1" | null
+
 export interface FakeUpstreamOptions {
   vqd?: string
   vqdSequence?: Array<string>
+  vqdHeader?: FakeVqdHeader
   chunks?: Array<FakeChunk>
   statusCode?: number
   chatResponses?: Array<FakeChatResponse>
@@ -61,19 +64,25 @@ const DEFAULT_CHUNKS: Array<FakeChunk> = [
 
 interface ResolvedOptions {
   vqdSequence: Array<string>
+  vqdHeader: FakeVqdHeader
   chunks: Array<FakeChunk>
   statusCode: number
   chatResponses: Array<FakeChatResponse>
 }
 
+function resolveVqdHeader(header: FakeVqdHeader | undefined): FakeVqdHeader {
+  if (header === undefined) return "x-vqd-4"
+  return header
+}
+
 function writeStatus(
   res: ServerResponse,
-  statusCode: number,
+  options: ResolvedOptions,
   vqd: string,
 ): void {
-  res.writeHead(statusCode, {
+  res.writeHead(options.statusCode, {
     "content-type": "application/json",
-    "x-vqd-4": vqd,
+    ...(options.vqdHeader === null ? {} : { [options.vqdHeader]: vqd }),
   })
   res.end(JSON.stringify({ status: "ok" }))
 }
@@ -186,7 +195,7 @@ function handleRequest(
       const vqd =
         sequence[Math.min(context.statusCalls.count, sequence.length - 1)]
       context.statusCalls.count += 1
-      writeStatus(res, context.options.statusCode, vqd)
+      writeStatus(res, context.options, vqd)
       return
     }
 
@@ -204,7 +213,8 @@ function handleRequest(
  * Start a local stand-in for duck.ai's /duckchat/v1 endpoints.
  *
  * Tests point the server at this fixture instead of the real upstream. Every request is
- * recorded, status answers with an x-vqd-4 header and chat answers with an SSE stream.
+ * recorded, status answers with an x-vqd-4 header by default (or x-vqd-hash-1, or no
+ * token header when `vqdHeader` is null) and chat answers with an SSE stream.
  * `vqdSequence` varies the token across refreshes and `chatResponses` varies status and
  * chunks per chat request, which is how refresh, retry and fallback paths are exercised.
  */
@@ -217,6 +227,7 @@ export async function startFakeUpstream(
   }
   const resolved: ResolvedOptions = {
     vqdSequence,
+    vqdHeader: resolveVqdHeader(options.vqdHeader),
     chunks: options.chunks ?? DEFAULT_CHUNKS,
     statusCode: options.statusCode ?? 200,
     chatResponses: options.chatResponses ?? [],

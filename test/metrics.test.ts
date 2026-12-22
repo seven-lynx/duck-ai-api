@@ -50,8 +50,8 @@ void test("/metrics reports configured limits and live sessions", async (t: Test
     maxConcurrent: 2,
     maxQueued: 3,
   })
-  client.sessions.create("vqd-1", "one")
-  client.sessions.create("vqd-2", "two")
+  client.sessions.create({ header: "x-vqd-4", value: "vqd-1" }, "one")
+  client.sessions.create({ header: "x-vqd-4", value: "vqd-2" }, "two")
 
   const response = await server.request("http://localhost/metrics")
 

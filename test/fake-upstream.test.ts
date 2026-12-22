@@ -16,6 +16,22 @@ void test("answers status with a vqd token", async (t: TestContext) => {
   assert.deepEqual(await response.json(), { status: "ok" })
 })
 
+void test("answers status with x-vqd-hash-1 when configured", async (t: TestContext) => {
+  const upstream = await startFakeUpstream({
+    vqd: "test-vqd-hash-1",
+    vqdHeader: "x-vqd-hash-1",
+  })
+  t.after(async () => {
+    await upstream.close()
+  })
+
+  const response = await fetch(`${upstream.url}/status`)
+
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("x-vqd-hash-1"), "test-vqd-hash-1")
+  assert.equal(response.headers.get("x-vqd-4"), null)
+})
+
 void test("streams chat chunks and done marker", async (t: TestContext) => {
   const upstream = await startUpstream(t)
 
