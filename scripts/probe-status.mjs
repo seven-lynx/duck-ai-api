@@ -4,9 +4,9 @@
 // It sends the same header set the client sends from `getStatus()` in
 // src/services/status/service.ts (browser-like headers plus `cache-control:
 // no-store` and `x-vqd-accept: 1`), then reports the HTTP status, whether the
-// `x-vqd-4` response header is present, and the shape of the JSON response.
-// Header names are printed, never header values, so cookies and VQD tokens
-// cannot leak to stdout or stderr.
+// `x-vqd-4` and `x-vqd-hash-1` response headers are present, and the shape of
+// the JSON response. Header names are printed, never header values, so cookies
+// and VQD tokens cannot leak to stdout or stderr.
 
 import { realpathSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -15,7 +15,7 @@ const DEFAULT_BASE_URL = "https://duckduckgo.com/duckchat/v1"
 const DEFAULT_TIMEOUT_MS = 15_000
 
 const USAGE = [
-  "probe-status  report duck.ai /status reachability and x-vqd-4 presence",
+  "probe-status  report duck.ai /status reachability and VQD header presence",
   "",
   "  node scripts/probe-status.mjs            human-readable report",
   "  node scripts/probe-status.mjs --json     machine-readable JSON",
@@ -28,7 +28,7 @@ const USAGE = [
   "  --help, -h         show this help and exit 0",
   "",
   "The request is read-only. The output never includes cookie values, header",
-  "values other than content-type, or the x-vqd-4 token itself.",
+  "values other than content-type, or the x-vqd-4 / x-vqd-hash-1 tokens themselves.",
 ]
 
 export const STATUS_HEADERS = {
@@ -134,6 +134,7 @@ async function probe(options, fetchImpl) {
     ok: response.ok,
     contentType: contentType ?? null,
     hasVqd4: response.headers.has("x-vqd-4"),
+    hasVqdHash1: response.headers.has("x-vqd-hash-1"),
     headerNames: headerNamesOf(response.headers),
     responseShape,
   }
@@ -145,6 +146,7 @@ function printHuman(result, stdout) {
   stdout(`ok           ${result.ok}`)
   stdout(`content-type ${result.contentType ?? "(none)"}`)
   stdout(`x-vqd-4      ${result.hasVqd4 ? "present" : "missing"}`)
+  stdout(`x-vqd-hash-1 ${result.hasVqdHash1 ? "present" : "missing"}`)
   stdout(`headers      ${result.headerNames.join(", ")}`)
   stdout(`shape        ${result.responseShape}`)
 }

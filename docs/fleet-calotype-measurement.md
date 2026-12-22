@@ -62,9 +62,9 @@ and wrote no image; see
 
 `node scripts/probe-status.mjs` (also wired as `pnpm probe:status`) requests
 `/status` with the same headers the client uses and prints the HTTP status,
-whether `x-vqd-4` is present, the response header names and the JSON response
-shape. It never prints cookie values, header values other than content-type,
-or the token itself. Add `--json` for machine-readable output and run
+whether `x-vqd-4` and `x-vqd-hash-1` are present, the response header names and
+the JSON response shape. It never prints cookie values, header values other than
+content-type, or the token itself. Add `--json` for machine-readable output and run
 `node scripts/probe-status.mjs --help` for options (offline). The 2026-12-22
 run reported `status 200`, `x-vqd-4` missing, `x-vqd-hash-1` in the header
 names, and shape

@@ -32,7 +32,9 @@ Cells name the test file and test that covers the behavior. "Gap" points to a fi
 | Status/VQD handshake | `test/status.test.ts` 200 with `x-vqd-hash-1`; `test/chat.test.ts` sends hash header | prefers `x-vqd-4` when both headers present; keeps older `x-vqd-4` | `test/status.test.ts` missing both headers -> typed 502, one request, secrets not logged; route walks bounded fallback in `test/chat.test.ts` | 418 token rotation in `test/chat.test.ts` and `test/chat-418.test.ts` |
 | Safety: auth/CORS/logs | `test/safety.test.ts` bearer extract/match; open routes without key; CORS allow/block/preflight | lowercase `bearer`, extra spaces, trailing query values; `test/metrics.test.ts` `/metrics` requires bearer | wrong bearer 401 with `WWW-Authenticate`; cross-origin without allowlist gets no header | `test/safety.test.ts` logs redacted path/model and no prompt/query secret; control-char truncation and inbound `x-request-id` are G6 |
 | Config / CLI entry | `test/config.test.ts` defaults, env, file, merge order, loopback guard, `--print-config` | port range, invalid booleans/URLs/origins, config file JSON errors, redaction of apiKey | non-loopback `--host 0.0.0.0` rejected; missing config file rejected | `test/health.test.ts` built server smoke; direct `--port`/`--verbose` flags and start scripts remain thin (G6) |
-| Fleet/client scripts | `test/fleet.test.ts` provider config matches catalogue; helper chat; bearer/429; CLI prompt; `test/calotype-backend.test.ts` graph extraction, probes, forward, idempotent prompt id, URL image, loopback guard | `test/calotype-backend.test.ts` mapSize fallback to `auto`, bad graph, missing history/view; `test/fleet.test.ts` invalid args | `test/calotype-backend.test.ts` Duck 500 -> 502, invalid prompt -> 400; `test/fleet.test.ts` missing prompt/unknown option -> exit 2 | `scripts/probe-status.mjs`, `scripts/badges.mjs` and some backend/client error paths have no tests (G5) |
+| Fleet/client scripts | `test/fleet.test.ts` provider config matches catalogue; helper chat; bearer/429; CLI prompt; `test/calotype-backend.test.ts` graph extraction, probes, forward, idempotent prompt id, URL image, loopback guard | `test/calotype-backend.test.ts` mapSize fallback to `auto`, bad graph, missing history/view; `test/fleet.test.ts` invalid args | `test/calotype-backend.test.ts` Duck 500 -> 502, invalid prompt -> 400; `test/fleet.test.ts` missing prompt/unknown option -> exit 2 | `test/calotype-backend-errors.test.ts` covers body 400/413, CLI errors, timeout/unreachable/non-PNG/URL failures; `test/duck-client-errors.test.ts` covers timeout/network/non-JSON/text HTTP, stdin, `--json`, help and empty option values (G5 fixed) |
+| `scripts/probe-status.mjs` | `test/probe-status.test.ts` `--help` and `--json` status/header/shape output; `shapeOf` describes structure without leaf values | invalid arguments exit 2 without a fetch; non-JSON and malformed JSON body shapes | request failure exits 1 in human and JSON modes; no cookie, VQD or response leaf values printed | `hasVqdHash1` exposed beside `hasVqd4` (decision in G5) |
+| `scripts/badges.mjs` | `test/badges.test.ts` states/colors, measure, deterministic SVG, `badgesOf`; `test/badges-render.test.ts` render write/keep/update and `--check` exit 0 | progress boundaries, state overrides, `--check` missing/stale/orphan, `main` help/unknown flag | refusals for bad ids, duplicate ids, `progress` id, invalid state/color, unmeasurable text, missing or invalid entry exit 2 | idempotent bytes; `--check` exits 0/1/2 and does not write |
 | Fake upstream fixture | `test/fake-upstream.test.ts` status, SSE chat, request capture, 404 | `vqdHeader: "x-vqd-hash-1"` and `null` options used by route tests | unknown route 404 | `vqdSequence` and `chatResponses` drive route recovery tests |
 
 ## Coverage gaps and findings
@@ -107,7 +109,7 @@ their existing shapes. Regression tests: `test/images.test.ts` "rejects a URL im
 is requested" asserts the typed 502 error, and `test/images-route.test.ts` "reports 502 when
 b64_json is requested but upstream returns a URL" asserts the route response.
 
-### G5 - Medium/Low: CLI scripts and some fleet error paths have no tests
+### G5 - Medium/Low (fixed in `15-fix-f5-add-focused-cli-and-error-path-tests/01-fix-f5-add-focused-cli-and-error-path-tests`): CLI scripts and some fleet error paths have no tests
 
 - `scripts/probe-status.mjs`: no test references it (`git grep` finds only docs); argument
   parsing (`--base-url`, `--timeout-ms`, unknown flag), `shapeOf`, human/JSON output, failure exit
@@ -119,6 +121,28 @@ b64_json is requested but upstream returns a URL" asserts the route response.
   timeout/unreachable/non-PNG response paths are untested.
 - `fleet/duck-client.mjs`: timeout and network `DuckClientError` mapping, stdin prompt, `--json`
   output and empty option values are untested.
+
+Decision on `hasVqdHash1`: the probe JSON (and human report) should expose `hasVqdHash1`
+alongside `hasVqd4`. Current upstream answers with `x-vqd-hash-1`, the client already reads
+either header, and the probe's job is to report handshake reachability. The field is a presence
+boolean derived from `response.headers.has("x-vqd-hash-1")`; header values, tokens and cookies
+are still never printed.
+
+Fix: `scripts/probe-status.mjs` now returns `hasVqdHash1` in its JSON result and prints an
+`x-vqd-hash-1 present/missing` line in human output, with the usage/header comments and
+`docs/fleet-calotype-measurement.md` describing both headers. Focused tests:
+`test/probe-status.test.ts` covers `shapeOf`, `--help`, invalid arguments (exit 2), JSON and
+human output, both header booleans and header names, no-secret output (cookie, VQD and response
+leaf values absent), request failure (exit 1) and non-JSON/malformed body shapes.
+`test/badges.test.ts` and `test/badges-render.test.ts` cover the pure renderer helpers, all
+refusals, deterministic/escaped SVG, `badgesOf` ordering and state overrides, render
+write/keep/update, `--check` missing/stale/orphan exits 0/1/2 and `main` flags.
+`test/calotype-backend-errors.test.ts` covers invalid JSON 400, oversized body 413, Duck
+timeout/unreachable to 504/502, non-PNG/empty/malformed replies to 502, image URL non-ok,
+timeout, network error and data URLs, plus CLI `main` help, argument and startup errors.
+`test/duck-client-errors.test.ts` covers empty option values and extra positionals,
+`resolveOptions` validation, timeout/abort/network/non-JSON/text HTTP `DuckClientError` mapping,
+`extractContent` refusal, stdin prompt, `--json` output, help and runtime failure exit 1.
 
 ### G6 - Low/Medium: route and error-contract edge cases
 
@@ -151,9 +175,10 @@ b64_json is requested but upstream returns a URL" asserts the route response.
 4. **F4 (G4, fixed in `14-fix-f4-return-an-error-or-handle-b64-json-when-u/01-fix-f4-return-an-error-or-handle-b64-json-when-u`)**:
    return an explicit 502 `upstream_error` when `response_format: "b64_json"` meets a URL-only
    upstream image instead of silently returning `url`, with route and unit coverage.
-5. **F5 (G5)**: add focused CLI tests for `scripts/probe-status.mjs` (including no-secret output
-   and exit codes), `scripts/badges.mjs`, and the untested `calotype-backend`/`duck-client`
-   error paths; decide whether the probe JSON should expose `hasVqdHash1`.
+5. **F5 (G5, fixed in `15-fix-f5-add-focused-cli-and-error-path-tests/01-fix-f5-add-focused-cli-and-error-path-tests`)**:
+   focused CLI tests for `scripts/probe-status.mjs` (including no-secret output and exit codes),
+   `scripts/badges.mjs`, and the untested `calotype-backend`/`duck-client` error paths, with the
+   probe JSON now exposing `hasVqdHash1` alongside `hasVqd4`.
 6. **F6 (G6)**: expand route/error-contract tests: upstream status mappings, payload validation,
    aliases, image-route session/upstream failures, abort paths and log redaction boundaries.
 
@@ -169,4 +194,8 @@ b64_json is requested but upstream returns a URL" asserts the route response.
 - F4 fixed in `src/lib/images.ts` with regression tests in `test/images.test.ts` and
   `test/images-route.test.ts`; the step Verify (`pnpm test` and the docs check) proves the suite
   stays green.
-- F5-F6 remain open as documented above.
+- F5 fixed in `scripts/probe-status.mjs` (adds `hasVqdHash1`, decision above) with tests in
+  `test/probe-status.test.ts`, `test/badges.test.ts`, `test/badges-render.test.ts`,
+  `test/calotype-backend-errors.test.ts` and `test/duck-client-errors.test.ts`; `pnpm test`
+  reports tests 149, pass 149, fail 0, and `pnpm typecheck` and `pnpm lint` exit 0.
+- F6 remains open as documented above.
