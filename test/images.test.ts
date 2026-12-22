@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { UpstreamResponseError } from "../src/lib/errors.ts"
 import {
   firstInlineImage,
   imageToOpenAI,
@@ -75,4 +76,20 @@ void test("converts a parsed image to the requested OpenAI shape", () => {
   assert.deepEqual(imageToOpenAI(url, "url"), {
     url: "https://example.test/a.png",
   })
+})
+
+void test("rejects a URL image when b64_json is requested", () => {
+  const url = { kind: "url" as const, url: "https://example.test/a.png" }
+
+  assert.throws(
+    () => imageToOpenAI(url, "b64_json"),
+    (error: unknown) => {
+      assert.ok(error instanceof UpstreamResponseError)
+      assert.equal(error.status, 502)
+      assert.equal(error.type, "upstream_error")
+      assert.match(error.message, /b64_json/)
+      assert.match(error.message, /URL/)
+      return true
+    },
+  )
 })

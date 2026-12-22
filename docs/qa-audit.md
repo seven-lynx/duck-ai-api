@@ -25,8 +25,8 @@ Cells name the test file and test that covers the behavior. "Gap" points to a fi
 | `GET /v1/models` | `test/models.test.ts` catalogue/flags/aliases; `test/health.test.ts` "built server still answers /v1/models" | `test/models.test.ts` aliases, case and whitespace (`"LLAMA"`, `"  mistral  "`), upstream ids | `test/models.test.ts` "rejects unknown model names and aliases" (unit); route 503 catch is G6 | not applicable |
 | `POST /v1/chat/completions` non-streaming | `test/chat.test.ts` "returns a non-streaming JSON chat completion" | `test/chat.test.ts` "rejects invalid chat requests with a 400 error" covers empty messages, bad JSON, unknown model | malformed chunk -> 502 in `test/chat.test.ts`; validation cases listed in G6 | retry 503, 418 refresh, 429 Retry-After, model fallback in `test/chat.test.ts` and `test/chat-418.test.ts`; truncated stream without `[DONE]` -> 502 in `test/chat-truncated.test.ts` |
 | `POST /v1/chat/completions` streaming | `test/chat.test.ts` "streams SSE chunks with OpenAI shape and a stop finish reason" | `test/chat.test.ts` non-streaming `stream` omitted/false; `stream` type validation is G6 | malformed chunk -> SSE error event in `test/chat.test.ts`; truncated stream -> flushed chunk and SSE error in `test/chat-truncated.test.ts` | client abort closes upstream in `test/chat-transport.test.ts`; 418/429 shared refresh and fallback in `test/chat-418.test.ts` |
-| `POST /v1/images/generations` | `test/images-route.test.ts` markdown data URI -> `b64_json`; URL image; `/images/generations` alias; `response_format: "url"` | `test/images-route.test.ts` "rejects invalid prompts, sizes, models and formats with 400" (empty prompt, size, n, model, format, bad JSON) | `test/images-route.test.ts` "reports 502 when the chat reply has no image"; timeout -> 504 | no image-route 418/429 or 503 test (G6); `b64_json` with URL result is G4 |
-| Image parsing (`src/lib/images.ts`) | `test/images.test.ts` "parses markdown, html, bare data URI and bare image URLs in order" | dedupe and ordering asserted in same test; `test/images.test.ts` "returns the first inline image" | `test/images.test.ts` "ignores non-image links and malformed data URIs" | `test/images.test.ts` "converts a parsed image to the requested OpenAI shape"; URL result with `b64_json` is G4 |
+| `POST /v1/images/generations` | `test/images-route.test.ts` markdown data URI -> `b64_json`; URL image; `/images/generations` alias; `response_format: "url"` | `test/images-route.test.ts` "rejects invalid prompts, sizes, models and formats with 400" (empty prompt, size, n, model, format, bad JSON) | `test/images-route.test.ts` "reports 502 when the chat reply has no image"; `"b64_json"` with a URL-only reply -> 502 in "reports 502 when b64_json is requested but upstream returns a URL"; timeout -> 504 | no image-route 418/429 or 503 test (G6); URL plus `b64_json` now errors explicitly (G4 fixed) |
+| Image parsing (`src/lib/images.ts`) | `test/images.test.ts` "parses markdown, html, bare data URI and bare image URLs in order" | dedupe and ordering asserted in same test; `test/images.test.ts` "returns the first inline image" | `test/images.test.ts` "ignores non-image links and malformed data URIs" | `test/images.test.ts` "converts a parsed image to the requested OpenAI shape"; URL result with `b64_json` throws in "rejects a URL image when b64_json is requested" |
 | Sessions (`src/lib/sessions.ts`) | `test/sessions.test.ts` create/get/refresh/token header | TTL exact boundary (`now = ttl` expires), 30 min default, LRU eviction | missing session rejects in `test/sessions.test.ts`; 429 once without looping | 418 refresh once and shared refresh budget in `test/sessions.test.ts` and `test/chat-418.test.ts`; first 418/429 body cancel in `test/sessions.test.ts` "cancels the first 418/429 response body before refreshing and retrying" |
 | Upstream client retry/queue/timeout | `test/upstream-client.test.ts` retries 503/500 with backoff `[10, 20]` | four in-flight limit with queue drain; queue overflow with Retry-After | exhausted statuses and network failures; timeout with `retries: 0` -> 504 | timeout retry behavior is G1; 408 retry and abort-while-queued are G6 |
 | Status/VQD handshake | `test/status.test.ts` 200 with `x-vqd-hash-1`; `test/chat.test.ts` sends hash header | prefers `x-vqd-4` when both headers present; keeps older `x-vqd-4` | `test/status.test.ts` missing both headers -> typed 502, one request, secrets not logged; route walks bounded fallback in `test/chat.test.ts` | 418 token rotation in `test/chat.test.ts` and `test/chat-418.test.ts` |
@@ -92,13 +92,20 @@ before refreshing and retrying" observes `body.cancel()` before refresh and retr
 "returns a failure body without cancelling it when the refresh budget is spent" covers the
 returned failure.
 
-### G4 - Medium: `response_format: "b64_json"` with a URL image returns `url`
+### G4 - Medium (fixed in `14-fix-f4-return-an-error-or-handle-b64-json-when-u/01-fix-f4-return-an-error-or-handle-b64-json-when-u`): `response_format: "b64_json"` with a URL image returned `url`
 
 `src/lib/images.ts:99-107` returns `{ b64_json }` only when the parsed image is base64; when the
 upstream reply contains an image URL and the request asked for `b64_json`, it falls through to
 `{ url }`. `test/images.test.ts` only checks URL conversion with no format or `"url"`, and
 `test/images-route.test.ts` only asks for `"url"` or `b64_json` with a base64 image. This is a
 real response-shape gap for OpenAI-compatible clients asking for base64.
+
+Fix: `imageToOpenAI` in `src/lib/images.ts` now throws `UpstreamResponseError` (HTTP 502,
+`upstream_error`) with a message naming `b64_json` and the URL-only image when `response_format`
+is `"b64_json"` and the parsed image is a URL. Base64 images and default/`"url"` requests keep
+their existing shapes. Regression tests: `test/images.test.ts` "rejects a URL image when b64_json
+is requested" asserts the typed 502 error, and `test/images-route.test.ts` "reports 502 when
+b64_json is requested but upstream returns a URL" asserts the route response.
 
 ### G5 - Medium/Low: CLI scripts and some fleet error paths have no tests
 
@@ -141,8 +148,9 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 3. **F3 (G3, fixed in `13-fix-f3-cancel-the-first-418-429-response-body-be/01-fix-f3-cancel-the-first-418-429-response-body-be`)**:
    cancel the first 418/429 response body before refreshing and retrying, with regression tests
    in `test/sessions.test.ts` observing `body.cancel()`.
-4. **F4 (G4)**: return an explicit error or document/handle `b64_json` when the upstream only
-   provides a URL, with route and unit coverage.
+4. **F4 (G4, fixed in `14-fix-f4-return-an-error-or-handle-b64-json-when-u/01-fix-f4-return-an-error-or-handle-b64-json-when-u`)**:
+   return an explicit 502 `upstream_error` when `response_format: "b64_json"` meets a URL-only
+   upstream image instead of silently returning `url`, with route and unit coverage.
 5. **F5 (G5)**: add focused CLI tests for `scripts/probe-status.mjs` (including no-secret output
    and exit codes), `scripts/badges.mjs`, and the untested `calotype-backend`/`duck-client`
    error paths; decide whether the probe JSON should expose `hasVqdHash1`.
@@ -158,4 +166,7 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
   the suite stays green.
 - F3 fixed in `src/lib/sessions.ts` with regression tests in `test/sessions.test.ts`; the step
   Verify (`pnpm test` and the docs check) proves the suite stays green.
-- F4-F6 remain open as documented above.
+- F4 fixed in `src/lib/images.ts` with regression tests in `test/images.test.ts` and
+  `test/images-route.test.ts`; the step Verify (`pnpm test` and the docs check) proves the suite
+  stays green.
+- F5-F6 remain open as documented above.

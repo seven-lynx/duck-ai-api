@@ -1,3 +1,5 @@
+import { UpstreamResponseError } from "./errors"
+
 export type ParsedImage =
   | {
       kind: "base64"
@@ -104,5 +106,10 @@ export function imageToOpenAI(
     return { url: image.kind === "url" ? image.url : image.dataUri }
   }
   if (image.kind === "base64") return { b64_json: image.base64 }
+  if (responseFormat === "b64_json") {
+    throw new UpstreamResponseError(
+      "Upstream returned an image URL; b64_json is not available for a URL-only image",
+    )
+  }
   return { url: image.url }
 }
