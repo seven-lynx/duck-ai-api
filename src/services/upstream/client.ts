@@ -220,6 +220,7 @@ export class UpstreamClient {
         return response
       } catch (error) {
         if (error instanceof QueueOverflowError) throw error
+        if (error instanceof UpstreamTimeoutError) throw error
         if (init.signal?.aborted === true) throw error
 
         lastError = error

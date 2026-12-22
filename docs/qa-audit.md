@@ -37,7 +37,7 @@ Cells name the test file and test that covers the behavior. "Gap" points to a fi
 
 ## Coverage gaps and findings
 
-### G1 - High: timeouts are retried, contradicting the documented 30s 504 budget
+### G1 - High (fixed in step 02): timeouts are retried, contradicting the documented 30s 504 budget
 
 `src/services/upstream/client.ts:221-231` catches every fetch failure except `QueueOverflowError`
 and an externally aborted signal, then retries until `retries` is exhausted. `UpstreamTimeoutError`
@@ -51,6 +51,11 @@ upstream request", sets `retries: 0`, so the gap is hidden.
 Reproduction (temporary local probe, removed): `UpstreamClient` with `timeoutMs: 20, retries: 2,
 retryDelayMs: 0` against an abort-only fake fetch made 3 fetch calls and took 116ms before
 throwing `UpstreamTimeoutError`.
+
+Fix: `src/services/upstream/client.ts` now rethrows `UpstreamTimeoutError` from
+`requestWithRetries` without retrying, so a timeout returns 504 after one timeout window.
+Regression test: `test/upstream-client.test.ts` "does not retry a timed-out upstream request"
+asserts one fetch call, no retry sleep and a 504 error while `retries: 2` is configured.
 
 ### G2 - High: upstream stream ending without `[DONE]` is accepted as success
 
@@ -110,9 +115,9 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 
 ## Top fixes ranked by user impact
 
-1. **F1 (G1)**: stop retrying `UpstreamTimeoutError` in `requestWithRetries` so the documented
-   30s -> 504 budget holds and one slow upstream does not consume three slots and 90s. Safe,
-   small, and has a direct regression test. Selected for step `02-qa-fix-gap`.
+1. **F1 (G1, fixed in `11-qa-audit/02-qa-fix-gap`)**: stop retrying `UpstreamTimeoutError` in
+   `requestWithRetries` so the documented 30s -> 504 budget holds and one slow upstream does not
+   consume three slots and 90s. Regression test added in `test/upstream-client.test.ts`.
 2. **F2 (G2)**: detect an upstream stream that ends without `[DONE]` and surface an error
    (non-streaming 502, streaming SSE error), and flush the last buffered chunk rather than
    returning silent partial success or an empty stream.
@@ -128,5 +133,6 @@ real response-shape gap for OpenAI-compatible clients asking for base64.
 
 ## Status
 
-- F1 is the selected highest-value safe gap for `11-qa-audit/02-qa-fix-gap`.
+- F1 fixed in `src/services/upstream/client.ts` with regression test in
+  `test/upstream-client.test.ts`; the step Verify (`pnpm test`) proves the suite stays green.
 - F2-F6 remain open as documented above.
