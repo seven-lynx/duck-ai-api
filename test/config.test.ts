@@ -230,6 +230,26 @@ void test("--print-config prints resolved JSON and exits 0", (t: TestContext) =>
   assert.equal(result.stdout.includes("Server started"), false)
 })
 
+void test("--print-config honors direct --port and --verbose flags", (t: TestContext) => {
+  const cwd = makeTempDir(t)
+
+  const result = spawnSync(
+    process.execPath,
+    [DIST_ENTRY, "--print-config", "--port", "5055", "--verbose"],
+    { cwd, encoding: "utf8", env: cleanEnv() },
+  )
+
+  assert.equal(result.status, 0, result.stderr)
+  const parsed = JSON.parse(result.stdout) as {
+    host: string
+    port: number
+    verbose: boolean
+  }
+  assert.equal(parsed.port, 5055)
+  assert.equal(parsed.verbose, true)
+  assert.equal(parsed.host, "127.0.0.1")
+})
+
 void test("--print-config rejects a non-loopback host", (t: TestContext) => {
   const cwd = makeTempDir(t)
 

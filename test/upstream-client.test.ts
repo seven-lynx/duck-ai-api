@@ -283,3 +283,29 @@ void test("refreshes the session once on 418 and retries the request", async () 
   assert.equal(result.session.token, "fresh-token")
   assert.equal(store.get("conversation-1")?.token, "fresh-token")
 })
+
+void test("retries a 408 response like other transient statuses", async () => {
+  const delays: Array<number> = []
+  let calls = 0
+  const client = new UpstreamClient({
+    baseUrl: "http://upstream.test/duckchat/v1",
+    retries: 1,
+    retryDelayMs: 5,
+    sleep: (ms) => {
+      delays.push(ms)
+      return Promise.resolve()
+    },
+    fetchImpl: () => {
+      const statuses = [408, 200]
+      const status = statuses[calls] ?? 200
+      calls++
+      return Promise.resolve(new Response("{}", { status }))
+    },
+  })
+
+  const response = await client.request("/chat")
+
+  assert.equal(response.status, 200)
+  assert.equal(calls, 2)
+  assert.deepEqual(delays, [5])
+})

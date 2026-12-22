@@ -3,6 +3,7 @@ import test from "node:test"
 
 import type { FakeChatResponse, FakeChunk } from "./fixtures/fake-upstream.ts"
 
+import { server } from "../src/server.ts"
 import {
   postImage,
   requestUrl,
@@ -172,4 +173,86 @@ void test("maps an upstream timeout on image generation to 504", async (t) => {
   assert.equal(response.status, 504)
   const body = (await response.json()) as { error: { type: string } }
   assert.equal(body.error.type, "upstream_timeout")
+})
+
+void test("refreshes the session once on an image-route 418 and retries", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdSequence: ["old-token", "new-token"],
+    chatResponses: [
+      { status: 418 },
+      imageResponse("![cat](data:image/png;base64,QUJD)"),
+    ],
+  })
+
+  const response = await postImage({ prompt: "a cat" })
+
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as {
+    data: Array<{ b64_json?: string }>
+  }
+  assert.equal(body.data[0].b64_json, "QUJD")
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+  assert.deepEqual(
+    chats.map((item) => item.headers["x-vqd-4"]),
+    ["old-token", "new-token"],
+  )
+  const statuses = upstream.requests.filter((item) =>
+    item.path.endsWith("/status"),
+  )
+  assert.equal(statuses.length, 2)
+})
+
+void test("refreshes the session once on an image-route 429 and retries", async (t) => {
+  const { upstream } = await setup(t, {
+    vqdSequence: ["old-token", "new-token"],
+    chatResponses: [
+      { status: 429, headers: { "retry-after": "3" } },
+      imageResponse("![cat](data:image/png;base64,QUJD)"),
+    ],
+  })
+
+  const response = await postImage({ prompt: "a cat" })
+
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as {
+    data: Array<{ b64_json?: string }>
+  }
+  assert.equal(body.data[0].b64_json, "QUJD")
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 2)
+  assert.deepEqual(
+    chats.map((item) => item.headers["x-vqd-4"]),
+    ["old-token", "new-token"],
+  )
+})
+
+void test("maps an exhausted upstream 503 on image generation to 503", async (t) => {
+  const { upstream } = await setup(t, {
+    chatResponses: [{ status: 503 }],
+  })
+
+  const response = await postImage({ prompt: "a cat" })
+
+  assert.equal(response.status, 503)
+  const body = (await response.json()) as { error: { type: string } }
+  assert.equal(body.error.type, "upstream_unavailable")
+  const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
+  assert.equal(chats.length, 1)
+})
+
+void test("returns 499 when the image request aborts before the response", async (t) => {
+  await setup(t)
+
+  const response = await server.request(
+    "http://localhost/v1/images/generations",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "a cat" }),
+      signal: AbortSignal.abort(),
+    },
+  )
+
+  assert.equal(response.status, 499)
 })
