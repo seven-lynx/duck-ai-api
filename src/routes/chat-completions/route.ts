@@ -1,93 +1,176 @@
 import consola from "consola"
 import { Hono, type Context } from "hono"
-import { streamSSE, type SSEMessage } from "hono/streaming"
 
-import { getModelId, type ModelName } from "~/lib/models"
+import {
+  InvalidRequestError,
+  UpstreamRateLimitError,
+  UpstreamResponseError,
+  UpstreamUnavailableError,
+  errorResponse,
+  toApiError,
+} from "~/lib/errors"
+import {
+  getFallbackChain,
+  getModelId,
+  resolveModelName,
+  type ModelName,
+} from "~/lib/models"
 import { buildPrompt } from "~/lib/prompt"
 import {
   chatCompletion,
-  type ChatCompletionChunk,
+  parseChatChunk,
   type ChatCompletionPayload,
 } from "~/services/chat/service"
-import { getXqvd4 } from "~/services/status/service"
 
 import type {
   ExpectedChatCompletionPayload,
   ExpectedCompletion,
-  ExpectedCompletionChunk,
+  Message,
 } from "./types"
+
+import { handleStreaming, type ChatStream } from "./stream"
 
 export const completionRoutes = new Hono()
 
-interface HandlerOptions {
-  c: Context
-  payload: ChatCompletionPayload
-  stream: Awaited<ReturnType<typeof chatCompletion>>["stream"]
+interface AbortLink {
+  signal: AbortSignal
+  abort: () => void
+  cleanup: () => void
 }
 
-const handleStreaming = (options: HandlerOptions) => {
-  return streamSSE(options.c, async (stream) => {
-    const completionId = globalThis.crypto.randomUUID()
-    let prevChunk: ExpectedCompletionChunk | undefined
+interface ResolvedChat {
+  stream: ChatStream
+  model: string
+}
 
-    for await (const message of options.stream) {
-      if (message.data === undefined) continue
+function linkRequestAbort(requestSignal: AbortSignal): AbortLink {
+  const controller = new AbortController()
+  const onAbort = () => {
+    controller.abort()
+  }
+  if (requestSignal.aborted) controller.abort()
+  else requestSignal.addEventListener("abort", onAbort, { once: true })
 
-      if (message.data === "[DONE]") {
-        if (prevChunk !== undefined) {
-          prevChunk.choices[0].finish_reason = "stop"
+  return {
+    signal: controller.signal,
+    abort: () => {
+      controller.abort()
+    },
+    cleanup: () => {
+      requestSignal.removeEventListener("abort", onAbort)
+    },
+  }
+}
 
-          await stream.writeSSE({
-            event: "chat.completion.chunk",
-            data: JSON.stringify(prevChunk),
-          })
-        }
+function parseRequestPayload(raw: unknown): ExpectedChatCompletionPayload {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new InvalidRequestError("Request body must be a JSON object")
+  }
+  const record = raw as Record<string, unknown>
 
-        await stream.writeSSE(message as SSEMessage)
-        continue
-      }
+  if (typeof record.model !== "string" || record.model.trim() === "") {
+    throw new InvalidRequestError("model must be a non-empty string")
+  }
+  if (!Array.isArray(record.messages) || record.messages.length === 0) {
+    throw new InvalidRequestError("messages must be a non-empty array")
+  }
+  if (record.stream !== undefined && typeof record.stream !== "boolean") {
+    throw new InvalidRequestError("stream must be a boolean")
+  }
 
-      const data = JSON.parse(message.data) as ChatCompletionChunk
-
-      if (prevChunk !== undefined) {
-        await stream.writeSSE({
-          event: "chat.completion.chunk",
-          data: JSON.stringify(prevChunk),
-        })
-      }
-
-      const expectedChunk: ExpectedCompletionChunk = {
-        id: completionId,
-        created: data.created,
-        model: options.payload.model,
-        object: "chat.completion.chunk",
-        choices: [
-          {
-            index: 0,
-            delta: {
-              content: data.message,
-              role: data.role,
-            },
-            // can be "stop" when the stream ends, just before [DONE]
-            finish_reason: null,
-            logprobs: null,
-          },
-        ],
-      }
-
-      prevChunk = expectedChunk
-
-      await stream.sleep(100)
+  const messages: Array<Message> = record.messages.map((item, index) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      throw new InvalidRequestError(`messages[${index}] must be an object`)
     }
+    const message = item as Record<string, unknown>
+    if (
+      message.role !== "user"
+      && message.role !== "assistant"
+      && message.role !== "system"
+    ) {
+      throw new InvalidRequestError(
+        `messages[${index}].role must be user, assistant or system`,
+      )
+    }
+    if (typeof message.content !== "string") {
+      throw new InvalidRequestError(
+        `messages[${index}].content must be a string`,
+      )
+    }
+    return { role: message.role, content: message.content }
   })
+
+  return { model: record.model, messages, stream: record.stream === true }
 }
 
-const handleNonStreaming = async (options: HandlerOptions) => {
+async function readJsonBody(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json()
+  } catch {
+    throw new InvalidRequestError("Request body must be valid JSON")
+  }
+}
+
+function shouldFallback(error: unknown): boolean {
+  return (
+    error instanceof UpstreamUnavailableError
+    || error instanceof UpstreamResponseError
+    || error instanceof UpstreamRateLimitError
+  )
+}
+
+function resolveRequestedModel(model: string): ModelName {
+  try {
+    return resolveModelName(model)
+  } catch {
+    throw new InvalidRequestError(`Model ${model} not found`)
+  }
+}
+
+async function openChatStream(
+  candidates: Array<ModelName>,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<ResolvedChat> {
+  let lastError: unknown
+
+  for (let index = 0; index < candidates.length; index++) {
+    const candidate = candidates[index]
+    const duckPayload: ChatCompletionPayload = {
+      model: getModelId(candidate),
+      messages: [
+        {
+          role: "user",
+          content: prompt,
+        },
+      ],
+    }
+
+    try {
+      const response = await chatCompletion(duckPayload, { signal })
+      return { stream: response.stream, model: duckPayload.model }
+    } catch (error) {
+      lastError = error
+      if (signal.aborted) throw error
+      const hasNext = index < candidates.length - 1
+      if (!hasNext || !shouldFallback(error)) throw error
+      consola.warn(
+        `Model ${candidate} failed; trying fallback ${candidates[index + 1]}`,
+      )
+    }
+  }
+
+  throw toApiError(
+    lastError ?? new InvalidRequestError("Model could not be resolved"),
+  )
+}
+
+const handleNonStreaming = async (options: { c: Context } & ResolvedChat) => {
   const expectedResponse: ExpectedCompletion = {
     id: globalThis.crypto.randomUUID(),
     object: "chat.completion",
     created: Date.now(),
-    model: options.payload.model,
+    model: options.model,
     choices: [
       {
         finish_reason: "stop",
@@ -105,57 +188,48 @@ const handleNonStreaming = async (options: HandlerOptions) => {
     if (message.data === undefined) continue
     if (message.data === "[DONE]") break
 
-    const data = JSON.parse(message.data) as ChatCompletionChunk
-
-    expectedResponse.choices[0].message.content += data.message
+    expectedResponse.choices[0].message.content += parseChatChunk(
+      message.data,
+    ).message
   }
 
   return options.c.json(expectedResponse)
 }
 
-completionRoutes.post("/", async (c) => {
-  try {
-    const payload = await c.req.json<ExpectedChatCompletionPayload>()
-    const modelId = getModelId(payload.model as ModelName)
+async function handleCompletionRequest(
+  c: Context,
+  payload: ExpectedChatCompletionPayload,
+  link: AbortLink,
+): Promise<Response> {
+  const modelName = resolveRequestedModel(payload.model)
+  const prompt = buildPrompt(payload.messages)
+  const candidates = [...new Set([modelName, ...getFallbackChain(modelName)])]
+  const opened = await openChatStream(candidates, prompt, link.signal)
 
-    const duckPayload: ChatCompletionPayload = {
-      model: modelId,
-      messages: [
-        {
-          role: "user",
-          content: buildPrompt(payload.messages),
-        },
-      ],
-    }
-
-    const xqvd4 = await getXqvd4()
-    const response = await chatCompletion(duckPayload, {
-      "x-vqd-4": xqvd4,
-    })
-
-    if (payload.stream) {
-      return handleStreaming({
-        c,
-        payload: duckPayload,
-        stream: response.stream,
-      })
-    }
-
-    return await handleNonStreaming({
+  if (payload.stream) {
+    return handleStreaming({
       c,
-      payload: duckPayload,
-      stream: response.stream,
+      ...opened,
+      signal: link.signal,
+      abort: link.abort,
+      cleanup: link.cleanup,
     })
+  }
+
+  const response = await handleNonStreaming({ c, ...opened })
+  link.cleanup()
+  return response
+}
+
+completionRoutes.post("/", async (c) => {
+  const link = linkRequestAbort(c.req.raw.signal)
+
+  try {
+    const payload = parseRequestPayload(await readJsonBody(c))
+    return await handleCompletionRequest(c, payload, link)
   } catch (error) {
-    consola.error("Error occurred:", error)
-    return c.json(
-      {
-        error: {
-          message: "An unknown error occurred",
-          type: "unknown_error",
-        },
-      },
-      500,
-    )
+    link.cleanup()
+    if (link.signal.aborted) return new Response(null, { status: 499 })
+    return errorResponse(c, error)
   }
 })

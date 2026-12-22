@@ -1,7 +1,8 @@
 import consola from "consola"
 
-import { getConfig } from "~/config"
+import { UpstreamResponseError, errorFromUpstreamResponse } from "~/lib/errors"
 import { state } from "~/lib/state"
+import { getUpstreamClient } from "~/services/upstream/instance"
 
 /**
  * Mainly used to fetch x-vqd-4 token.
@@ -9,7 +10,7 @@ import { state } from "~/lib/state"
  * Send `x-vqd-accept: 1` and the server will respond with `x-vqd-4` in the headers
  */
 export async function getStatus() {
-  const response = await fetch(`${getConfig().baseUrl}/status`, {
+  const response = await getUpstreamClient().request("/status", {
     method: "GET",
     headers: {
       ...state.headers,
@@ -18,9 +19,24 @@ export async function getStatus() {
     },
   })
 
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {})
+    throw errorFromUpstreamResponse(response, "Upstream status request")
+  }
+
+  let data: StatusResponse
+  try {
+    data = (await response.json()) as StatusResponse
+  } catch (error) {
+    throw new UpstreamResponseError(
+      "Upstream status response was not valid JSON",
+      { cause: error },
+    )
+  }
+
   return {
     headers: response.headers,
-    response: (await response.json()) as StatusResponse,
+    response: data,
   }
 }
 
@@ -30,7 +46,7 @@ export async function getXqvd4() {
 
   if (!xqvd4) {
     consola.error("x-vqd-4 header not found", headers, response)
-    throw new Error("x-vqd-4 header not found")
+    throw new UpstreamResponseError("x-vqd-4 header not found")
   }
 
   return xqvd4
