@@ -8,6 +8,8 @@ export interface AppConfig {
   port: number
   verbose: boolean
   baseUrl: string
+  apiKey?: string
+  corsOrigins?: Array<string>
 }
 
 export interface ConfigOverrides {
@@ -15,6 +17,8 @@ export interface ConfigOverrides {
   port?: number | string
   verbose?: boolean
   baseUrl?: string
+  apiKey?: string
+  corsOrigins?: Array<string> | string
 }
 
 export interface LoadConfigOptions {
@@ -113,6 +117,55 @@ function parseBaseUrl(value: unknown, source: string): string {
   return text.replace(/\/+$/, "")
 }
 
+function parseOrigin(value: unknown, source: string): string {
+  const text = parseString(value, source)
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    throw new ConfigError(
+      `${source}: expected a valid origin URL, got ${JSON.stringify(value)}`,
+    )
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new ConfigError(
+      `${source}: expected an http(s) origin, got ${JSON.stringify(value)}`,
+    )
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new ConfigError(`${source}: an origin must not include credentials`)
+  }
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
+    throw new ConfigError(
+      `${source}: expected a bare origin like https://localhost:5173, got ${JSON.stringify(value)}`,
+    )
+  }
+  return url.origin
+}
+
+function parseCorsOrigins(value: unknown, source: string): Array<string> {
+  let items: Array<unknown>
+  if (Array.isArray(value)) {
+    items = value
+  } else if (typeof value === "string") {
+    items = value
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => item !== "")
+  } else {
+    throw new ConfigError(
+      `${source}: expected a list of origins or a comma-separated string`,
+    )
+  }
+
+  const origins: Array<string> = []
+  for (const item of items) {
+    const origin = parseOrigin(item, source)
+    if (!origins.includes(origin)) origins.push(origin)
+  }
+  return origins
+}
+
 function parseConfigData(
   data: Record<string, unknown>,
   source: string,
@@ -129,6 +182,15 @@ function parseConfigData(
   }
   if (data.baseUrl !== undefined) {
     result.baseUrl = parseBaseUrl(data.baseUrl, `${source}: baseUrl`)
+  }
+  if (data.apiKey !== undefined) {
+    result.apiKey = parseString(data.apiKey, `${source}: apiKey`)
+  }
+  if (data.corsOrigins !== undefined) {
+    result.corsOrigins = parseCorsOrigins(
+      data.corsOrigins,
+      `${source}: corsOrigins`,
+    )
   }
   return result
 }
@@ -170,6 +232,15 @@ function readEnv(env: Record<string, string | undefined>): Partial<AppConfig> {
   if (env.DUCK_API_BASE_URL !== undefined) {
     result.baseUrl = parseBaseUrl(env.DUCK_API_BASE_URL, "DUCK_API_BASE_URL")
   }
+  if (env.DUCK_API_KEY !== undefined) {
+    result.apiKey = parseString(env.DUCK_API_KEY, "DUCK_API_KEY")
+  }
+  if (env.DUCK_API_CORS_ORIGINS !== undefined) {
+    result.corsOrigins = parseCorsOrigins(
+      env.DUCK_API_CORS_ORIGINS,
+      "DUCK_API_CORS_ORIGINS",
+    )
+  }
   return result
 }
 
@@ -186,6 +257,12 @@ function readOverrides(overrides: ConfigOverrides): Partial<AppConfig> {
   }
   if (overrides.baseUrl !== undefined) {
     result.baseUrl = parseBaseUrl(overrides.baseUrl, "baseUrl")
+  }
+  if (overrides.apiKey !== undefined) {
+    result.apiKey = parseString(overrides.apiKey, "apiKey")
+  }
+  if (overrides.corsOrigins !== undefined) {
+    result.corsOrigins = parseCorsOrigins(overrides.corsOrigins, "corsOrigins")
   }
   return result
 }
@@ -223,4 +300,13 @@ export function setConfig(config: AppConfig): void {
 export function getConfig(): AppConfig {
   runtimeConfig ??= loadConfig()
   return runtimeConfig
+}
+
+export function resetConfig(): void {
+  runtimeConfig = undefined
+}
+
+export function redactConfig(config: AppConfig): AppConfig {
+  if (config.apiKey === undefined) return config
+  return { ...config, apiKey: "[redacted]" }
 }

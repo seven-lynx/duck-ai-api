@@ -7,6 +7,7 @@ import { serve, type ServerHandler } from "srvx"
 import {
   ConfigError,
   loadConfig,
+  redactConfig,
   setConfig,
   type AppConfig,
   type ConfigOverrides,
@@ -76,7 +77,9 @@ const main = defineCommand({
       })
 
       if (args["print-config"]) {
-        process.stdout.write(`${JSON.stringify(config, null, 2)}\n`)
+        process.stdout.write(
+          `${JSON.stringify(redactConfig(config), null, 2)}\n`,
+        )
         return
       }
 

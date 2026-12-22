@@ -1,9 +1,11 @@
 import { Hono } from "hono"
 import { cors } from "hono/cors"
-import { logger } from "hono/logger"
 
+import { getConfig } from "./config"
+import { bearerAuth } from "./lib/auth"
 import { MAX_CONCURRENT_REQUESTS } from "./lib/constants"
 import { MODELS } from "./lib/models"
+import { requestLogger } from "./lib/request-log"
 import { VERSION } from "./lib/version"
 import { completionRoutes } from "./routes/chat-completions/route"
 import { imageRoutes } from "./routes/images/route"
@@ -11,8 +13,20 @@ import { modelRoutes } from "./routes/models/route"
 
 export const server = new Hono()
 
-server.use(logger())
-server.use(cors())
+server.use(requestLogger())
+server.use(
+  cors({
+    origin: (origin) => {
+      const allowed = getConfig().corsOrigins ?? []
+      return allowed.includes(origin) ? origin : null
+    },
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Authorization", "Content-Type"],
+    exposeHeaders: ["x-request-id", "Retry-After"],
+    maxAge: 600,
+  }),
+)
+server.use(bearerAuth())
 
 server.get("/", (c) => c.text("Server running"))
 

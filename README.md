@@ -59,7 +59,32 @@ Config file: pass `--config <path>` or set `DUCK_API_CONFIG`, or place
 ```
 
 Environment variables: `DUCK_API_HOST`, `DUCK_API_PORT`, `DUCK_API_VERBOSE`,
-`DUCK_API_BASE_URL` and `DUCK_API_CONFIG`.
+`DUCK_API_BASE_URL`, `DUCK_API_CONFIG`, `DUCK_API_KEY` and
+`DUCK_API_CORS_ORIGINS`.
+
+### Safety controls
+
+Both controls are optional and default to off:
+
+- **Bearer auth**: set `apiKey` in the config file or `DUCK_API_KEY` to require
+  `Authorization: Bearer <key>` on API routes. `/health` and `/` stay open for
+  liveness checks, and `--print-config` redacts the key. Without a key every
+  route stays open.
+- **CORS allowlist**: set `corsOrigins` (a JSON array) or
+  `DUCK_API_CORS_ORIGINS` (comma-separated origins such as
+  `http://localhost:5173,https://app.example.com`). Origins outside the list
+  receive no CORS headers. When unset, browsers get no cross-origin access.
+- **Redacted request logs**: each request logs one line with a request id,
+  method, path, status, duration and requested model. Query values are replaced
+  with `[redacted]`; bodies, prompts, image data and authorization headers are
+  never logged. The same request id is returned as `x-request-id`.
+
+```json
+{
+  "apiKey": "replace-me",
+  "corsOrigins": ["http://localhost:5173"]
+}
+```
 
 ### Health
 

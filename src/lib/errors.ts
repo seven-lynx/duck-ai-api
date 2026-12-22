@@ -43,6 +43,16 @@ export class InvalidRequestError extends ApiError {
   }
 }
 
+export class UnauthorizedError extends ApiError {
+  constructor(message = "Invalid or missing bearer token") {
+    super(401, message, {
+      type: "authentication_error",
+      code: "invalid_api_key",
+    })
+    this.name = "UnauthorizedError"
+  }
+}
+
 export class UpstreamTimeoutError extends ApiError {
   constructor(
     message = "Upstream request timed out",

@@ -20,6 +20,8 @@ const ENV_KEYS = new Set([
   "DUCK_API_VERBOSE",
   "DUCK_API_BASE_URL",
   "DUCK_API_CONFIG",
+  "DUCK_API_KEY",
+  "DUCK_API_CORS_ORIGINS",
 ])
 
 function cleanEnv(): NodeJS.ProcessEnv {

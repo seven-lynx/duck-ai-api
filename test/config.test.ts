@@ -26,6 +26,8 @@ const ENV_KEYS = new Set([
   "DUCK_API_VERBOSE",
   "DUCK_API_BASE_URL",
   "DUCK_API_CONFIG",
+  "DUCK_API_KEY",
+  "DUCK_API_CORS_ORIGINS",
 ])
 
 function makeTempDir(t: TestContext): string {
@@ -240,4 +242,80 @@ void test("--print-config rejects a non-loopback host", (t: TestContext) => {
   assert.notEqual(result.status, 0)
   assert.match(`${result.stdout}${result.stderr}`, /loopback/)
   assert.equal(result.stdout.includes('"host"'), false)
+})
+
+void test("reads optional apiKey and CORS origins from env and file", (t: TestContext) => {
+  const cwd = makeTempDir(t)
+
+  const fromEnv = loadConfig({
+    cwd,
+    env: {
+      DUCK_API_KEY: "local-secret",
+      DUCK_API_CORS_ORIGINS: "http://localhost:5173, https://app.example.test/",
+    },
+  })
+  assert.equal(fromEnv.apiKey, "local-secret")
+  assert.deepEqual(fromEnv.corsOrigins, [
+    "http://localhost:5173",
+    "https://app.example.test",
+  ])
+
+  const configFile = path.join(cwd, "safety.json")
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      apiKey: "file-secret",
+      corsOrigins: ["http://localhost:3000/"],
+    }),
+  )
+  const fromFile = loadConfig({
+    cwd,
+    env: { DUCK_API_CONFIG: configFile },
+  })
+  assert.equal(fromFile.apiKey, "file-secret")
+  assert.deepEqual(fromFile.corsOrigins, ["http://localhost:3000"])
+})
+
+void test("rejects malformed apiKey and CORS origins", (t: TestContext) => {
+  const cwd = makeTempDir(t)
+
+  assert.throws(
+    () => loadConfig({ cwd, env: { DUCK_API_KEY: "   " } }),
+    ConfigError,
+  )
+  for (const bad of [
+    "not a url",
+    "ftp://localhost:5173",
+    "http://user:pass@localhost:5173",
+    "http://localhost:5173/path",
+  ]) {
+    assert.throws(
+      () => loadConfig({ cwd, env: { DUCK_API_CORS_ORIGINS: bad } }),
+      ConfigError,
+      bad,
+    )
+  }
+  assert.throws(
+    () =>
+      loadConfig({
+        cwd,
+        env: { DUCK_API_CORS_ORIGINS: "http://localhost:5173, bad" },
+      }),
+    ConfigError,
+  )
+})
+
+void test("--print-config redacts a configured apiKey", (t: TestContext) => {
+  const cwd = makeTempDir(t)
+
+  const result = spawnSync(process.execPath, [DIST_ENTRY, "--print-config"], {
+    cwd,
+    encoding: "utf8",
+    env: cleanEnv({ DUCK_API_KEY: "do-not-print" }),
+  })
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout.includes("do-not-print"), false)
+  const parsed = JSON.parse(result.stdout) as { apiKey: string }
+  assert.equal(parsed.apiKey, "[redacted]")
 })
