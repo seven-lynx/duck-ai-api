@@ -1,8 +1,10 @@
 # Duck.ai upstream protocol
 
-Measured on 2026-12-22 from Windows with Node 24.24.0 using
-`node scripts/probe-status.mjs --json` against
-`https://duckduckgo.com/duckchat/v1/status`.
+Measured on 2026-12-22 from Windows with Node 24.24.0 against
+`https://duck.ai/duckchat/v1/status` with `node scripts/probe-status.mjs --json`.
+The chat endpoint must be `https://duck.ai/duckchat/v1`; requesting chat on
+`https://duckduckgo.com/duckchat/v1` now answers HTTP 418 with an unsupported
+entrypoint message.
 
 ## Measured status response
 
@@ -13,81 +15,65 @@ Measured on 2026-12-22 from Windows with Node 24.24.0 using
 - JSON response shape:
   `{grant: null, secondaryStatus: string, status: string, statusV2: number}`
 
-The `x-vqd-hash-1` value is an opaque standard-base64 string: one segment (no
-dots), standard base64 alphabet (`A-Z`, `a-z`, `0-9`, `+`, `/`), padding varies,
-and its length varies between responses (5612 and 6444 characters observed).
-It does not decode to JSON and is not a JWT. Treat it as an opaque token and
-never print or log the value; the probe prints header names and the JSON shape
-only.
+`x-vqd-hash-1` is standard base64 of an obfuscated async JavaScript challenge
+(not JSON and not a JWT). The script inspects a browser-shaped DOM and returns
+an object with `server_hashes`, `client_hashes`, `signals` and `meta`. Never
+print, log or commit the token or the challenge body.
 
 ## Handshake
 
-1. The client sends `GET /status` with `x-vqd-accept: 1` and the browser-like
-   headers in `scripts/probe-status.mjs`.
-2. Older upstreams answer `200` with `x-vqd-4`. The client stores that value
-   and sends `x-vqd-4: <value>` on `POST /chat`.
-3. The current upstream answers `200` with `x-vqd-hash-1` and no `x-vqd-4`.
-   The client stores that value and sends `x-vqd-hash-1: <value>` on
-   `POST /chat`.
-4. On `418` or `429` the client refreshes once with another `/status` request
-   and retries the chat request with the refreshed token.
-5. When neither header is present the client raises a typed
+1. The client sends `GET /status` on `duck.ai` with `x-vqd-accept: 1`, a
+   consistent Chromium fingerprint (User-Agent, `Sec-Ch-UA` client hints,
+   `Origin: https://duck.ai`, `Referer: https://duck.ai/`) and `cache-control:
+   no-store`. Older upstreams answer `200` with `x-vqd-4`; the client stores
+   that value unchanged and sends `x-vqd-4: <value>` on `POST /chat`.
+2. Current upstreams answer `200` with `x-vqd-hash-1`. The client decodes the
+   base64 challenge, evaluates it in an isolated `node:vm` context with a
+   minimal DOM shim (`src/lib/vqd-challenge.ts`), SHA-256 hashes each
+   `client_hashes` entry and base64-encodes the resulting JSON with
+   `meta.origin`, `meta.stack` and `meta.duration` added. That value is sent as
+   `x-vqd-hash-1` on `POST /chat`.
+3. The solver's shim covers the challenge checks seen live: consistent user
+   agent, native `parseInt`, `Array` subclass and `Error` behavior,
+   `Object.prototype.toString.call(window) === "[object Window]"`,
+   `Object.isSealed(Math)`, body child mutation, `NodeList` return type,
+   `HTMLDivElement`/`HTMLElement`/`Element` inheritance, layout properties,
+   `getComputedStyle` display, the `#jsa` iframe with its CSP meta and sandbox
+   attribute, the `__DDG_BE_VERSION__` / `__DDG_FE_CHAT_HASH__` window
+   properties, `navigator.webdriver === true` (false for a normal browser),
+   `iframe.contentWindow.self.get` (absent), and window top pollution checks.
+   For the four malformed `innerHTML` fragments used by the challenge, the shim
+   uses the serialized length and descendant count measured in Chromium:
+   `<p><div></p><p></div` -> 32/4, `<li><div></li><li></div` -> 29/3,
+   `<div><div></div><div></div` -> 33/3, `<br><div></br><br></div` -> 23/4.
+4. `POST /chat` on `duck.ai` sends the current request shape: `messages` with
+   `content` as text parts (`{type:"text",text:"..."}`), `metadata`, the
+   `canUseTools`/`canDelegateImageGeneration` flags, `x-fe-version: dev-hash`,
+   base64 `x-fe-signals` (`{start,events:[],end:0}`), the `dcs`/`dcm` cookie and
+   the solved `x-vqd-hash-1` header.
+5. Current chat SSE events include assistant text chunks
+   (`{role:"assistant",message,created,action}` with millisecond `created`),
+   `[PING]` and `[CHAT_TITLE:...]` control lines, `tool-invocation` records and
+   `ui-component` `generate-image` records. Image generation is exposed as a
+   `ui-component` event with `data.status === "success"`, `data.b64Image` and
+   `data.format`; partial image events have `data.status === "partial"` and are
+   ignored.
+6. On `418` or `429` the client refreshes once with another `/status` request,
+   solves the new challenge if present, and retries the chat request with the
+   refreshed token.
+7. When neither header is present the client raises a typed
    `UpstreamResponseError` (HTTP 502, code `missing_vqd_header`) naming the
    missing header and the response identity; it does not retry in a loop.
+8. `/duckchat/v1/models` lists the current upstream model ids. The wrapper maps
+   its stable public model names to current free-tier ids: `claude-3-haiku` ->
+   `claude-haiku-5-5`, `gpt-4o-mini` -> `gpt-5.4-mini`, `llama-3.3` ->
+   `tinfoil/gemma4-31b`, `mistral-small` -> `mistral-small-2603`, `o3-mini` ->
+   `gpt-6-luna`.
 
-The response body only carries metadata such as `status`; the protocol token
-travels in the response header, never in the body.
+## Earlier 418 measurement
 
-## Measured chat 418 response
-
-Measured on 2026-12-22 against the live upstream
-`https://duckduckgo.com/duckchat/v1` from Windows with Node v24.24.0. The probe
-used the same random browser-like header generator as `src/lib/headers.ts`.
-No token, cookie or header value is recorded here.
-
-Preamble: `GET /status` returned HTTP `200`, content-type
-`application/json; charset=utf-8`, `x-vqd-hash-1` present, `x-vqd-4` absent,
-no `set-cookie`, and response header names
-`cache-control, connection, content-encoding, content-security-policy,
-content-type, date, etag, expect-ct, expires, nel, permissions-policy,
-referrer-policy, report-to, server, strict-transport-security,
-transfer-encoding, vary, x-content-type-options, x-frame-options,
-x-vqd-hash-1, x-xss-protection`.
-
-Status request header names sent (sorted, lower case):
-`accept-encoding, accept-language, cache-control, connection, dnt, priority,
-sec-ch-ua, sec-fetch-dest, sec-fetch-mode, sec-fetch-site, user-agent,
-x-vqd-accept`.
-
-Chat request: `POST /chat` with the JSON body for `gpt-4o-mini` and one user
-message. Chat request header names sent (sorted, lower case):
-`accept, accept-encoding, accept-language, connection, content-type, cookie,
-dnt, priority, sec-ch-ua, sec-fetch-dest, sec-fetch-mode, sec-fetch-site,
-user-agent, x-vqd-hash-1`.
-
-- Response status: `418`
-- Response `content-type`: `application/json; charset=utf-8`
-- Response body size: `590` bytes
-- Response body shape (keys and types only):
-  `{action: string, cd: {cc: string, e: number, er: null, gk: string, i: string, iadb: number, o: string, p: string, q: string, r: string, s: string, sc: number}, overrideCode: string, status: number, type: string}`
-- Response header names: `connection, content-length, content-type, date, etag,
-expect-ct, nel, permissions-policy, referrer-policy, report-to, server,
-strict-transport-security, x-content-type-options, x-frame-options,
-x-xss-protection`
-
-### Tested hypothesis: fresh session token
-
-Hypothesis: the `418` comes from a stale `x-vqd-hash-1` value from the first
-`/status` call.
-
-Test: after the `418`, issue a second `GET /status` with the same headers and
-retry the identical `POST /chat` using the new `x-vqd-hash-1` value. The request
-header names stayed the same; only the token value changed.
-
-Result: still HTTP `418`, same `content-type`
-`application/json; charset=utf-8`, same `590`-byte body shape. A fresh session
-token alone does not change the result.
-
-Unverified: the meaning of the body fields, whether the upstream expects a
-derived or solved `x-vqd-hash-1` value, header ordering, and all other headers.
-Do not treat any of these as proven.
+Before the challenge solver was implemented, the same status response was
+treated as an opaque token and `POST /chat` answered HTTP `418` with a 590-byte
+JSON body. A fresh status token still returned `418`. That record is kept in
+`docs/live-upstream-verification.md` history; the current client solves the
+challenge and the live chat and image routes return HTTP `200`.

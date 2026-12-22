@@ -283,6 +283,32 @@ export function generateRandomHeaders(): Record<string, string> {
   return headersObj
 }
 
+export const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+
+/**
+ * One internally consistent Chromium header set. Randomizing the user agent and
+ * client hints independently produces fingerprints the upstream rejects as a
+ * bot, so every upstream request uses this fixed set.
+ */
+export const BROWSER_BASE_HEADERS: Record<string, string> = {
+  "User-Agent": BROWSER_USER_AGENT,
+  "Accept-Language": "en-US,en;q=0.9",
+  "Accept-Encoding": "gzip, deflate, br, zstd",
+  "Sec-Ch-UA":
+    '"Chromium";v="134", "Google Chrome";v="134", "Not:A-Brand";v="99"',
+  "Sec-Ch-UA-Mobile": "?0",
+  "Sec-Ch-UA-Platform": '"Windows"',
+  DNT: "1",
+  Origin: "https://duck.ai",
+  Referer: "https://duck.ai/",
+  "Sec-Fetch-Dest": "empty",
+  "Sec-Fetch-Mode": "cors",
+  "Sec-Fetch-Site": "same-origin",
+  Priority: "u=1, i",
+  Connection: "keep-alive",
+}
+
 export const createCookie = (record: Record<string, string>) => {
   return Object.entries(record)
     .map(([key, value]) => `${key}=${value}`)

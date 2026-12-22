@@ -8,11 +8,11 @@ export type ModelName =
   | "o3-mini"
 
 export type ModelId =
-  | "claude-3-haiku-20240307"
-  | "gpt-4o-mini"
-  | "meta-llama/Llama-3.3-70B-Instruct-Turbo"
-  | "mistralai/Mistral-Small-24B-Instruct-2501"
-  | "o3-mini"
+  | "claude-haiku-5-5"
+  | "gpt-5.4-mini"
+  | "tinfoil/gemma4-31b"
+  | "mistral-small-2603"
+  | "gpt-6-luna"
 
 export interface ModelDefinition {
   id: ModelName
@@ -26,7 +26,7 @@ export interface ModelDefinition {
 export const MODEL_DEFINITIONS: ReadonlyArray<ModelDefinition> = [
   {
     id: "claude-3-haiku",
-    upstreamId: "claude-3-haiku-20240307",
+    upstreamId: "claude-haiku-5-5",
     ownedBy: "anthropic",
     aliases: ["claude-haiku", "claude-3-haiku-20240307"],
     capabilities: { chat: true, vision: true, image: false },
@@ -34,7 +34,7 @@ export const MODEL_DEFINITIONS: ReadonlyArray<ModelDefinition> = [
   },
   {
     id: "gpt-4o-mini",
-    upstreamId: "gpt-4o-mini",
+    upstreamId: "gpt-5.4-mini",
     ownedBy: "openai",
     aliases: ["gpt4o-mini", "gpt-4o-mini-latest"],
     capabilities: { chat: true, vision: true, image: true },
@@ -42,7 +42,7 @@ export const MODEL_DEFINITIONS: ReadonlyArray<ModelDefinition> = [
   },
   {
     id: "llama-3.3",
-    upstreamId: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    upstreamId: "tinfoil/gemma4-31b",
     ownedBy: "meta",
     aliases: [
       "llama",
@@ -54,7 +54,7 @@ export const MODEL_DEFINITIONS: ReadonlyArray<ModelDefinition> = [
   },
   {
     id: "mistral-small",
-    upstreamId: "mistralai/Mistral-Small-24B-Instruct-2501",
+    upstreamId: "mistral-small-2603",
     ownedBy: "mistralai",
     aliases: ["mistral", "mistralai/Mistral-Small-24B-Instruct-2501"],
     capabilities: { chat: true, vision: false, image: false },
@@ -62,7 +62,7 @@ export const MODEL_DEFINITIONS: ReadonlyArray<ModelDefinition> = [
   },
   {
     id: "o3-mini",
-    upstreamId: "o3-mini",
+    upstreamId: "gpt-6-luna",
     ownedBy: "openai",
     aliases: ["o3"],
     capabilities: { chat: true, vision: false, image: false },

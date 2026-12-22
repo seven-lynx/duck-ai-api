@@ -44,10 +44,60 @@ void test("returns a base64 image from inline markdown in the chat reply", async
   assert.equal(chats.length, 1)
   const payload = JSON.parse(chats[0].body) as {
     model: string
-    messages: Array<{ content: string }>
+    messages: Array<{ content: Array<{ type: string; text: string }> }>
+    canUseTools: boolean
+    canDelegateImageGeneration: boolean
   }
-  assert.equal(payload.model, "gpt-4o-mini")
-  assert.ok(payload.messages[0].content.includes("a cat"))
+  assert.equal(payload.model, "gpt-5.4-mini")
+  assert.ok(payload.messages[0].content[0].text.includes("a cat"))
+  assert.equal(payload.canUseTools, true)
+  assert.equal(payload.canDelegateImageGeneration, true)
+})
+
+void test("returns a base64 image from a generate-image ui-component event", async (t) => {
+  const partial = JSON.stringify({
+    action: "success",
+    role: "ui-component",
+    state: "data",
+    name: "generate-image",
+    data: { type: "image-partial", status: "partial", b64Image: "PARTIAL" },
+  })
+  const success = JSON.stringify({
+    action: "success",
+    role: "ui-component",
+    state: "data",
+    name: "generate-image",
+    data: { status: "success", b64Image: "QUJD", format: "png" },
+  })
+  await setup(t, {
+    chatResponses: [
+      {
+        status: 200,
+        rawEvents: [
+          "[PING]",
+          partial,
+          JSON.stringify({
+            role: "tool-invocation",
+            state: "result",
+            toolName: "GenerateImage",
+          }),
+          success,
+          "[DONE]",
+        ],
+      },
+    ],
+  })
+
+  const response = await postImage({
+    prompt: "a cat",
+    response_format: "b64_json",
+  })
+
+  assert.equal(response.status, 200)
+  const body = (await response.json()) as {
+    data: Array<{ b64_json?: string }>
+  }
+  assert.equal(body.data[0].b64_json, "QUJD")
 })
 
 void test("returns a URL image and honors the /images alias", async (t) => {

@@ -31,7 +31,7 @@ void test("returns the typed 418 error after one refresh and stops without fallb
   for (const chat of chats) {
     assert.equal(chat.headers["x-vqd-4"], undefined)
     const payload = JSON.parse(chat.body) as { model: string }
-    assert.equal(payload.model, "gpt-4o-mini")
+    assert.equal(payload.model, "gpt-5.4-mini")
   }
 
   const statuses = upstream.requests.filter((item) =>
@@ -63,7 +63,7 @@ void test("shares one token refresh across fallback candidates", async (t) => {
   )
   assert.deepEqual(
     chats.map((item) => (JSON.parse(item.body) as { model: string }).model),
-    ["gpt-4o-mini", "gpt-4o-mini", "claude-3-haiku-20240307"],
+    ["gpt-5.4-mini", "gpt-5.4-mini", "claude-haiku-5-5"],
   )
 
   const statuses = upstream.requests.filter((item) =>
@@ -85,7 +85,7 @@ void test("refreshes a fallback candidate once when the primary is unavailable",
 
   assert.equal(response.status, 200)
   const body = (await response.json()) as { model: string }
-  assert.equal(body.model, "claude-3-haiku-20240307")
+  assert.equal(body.model, "claude-haiku-5-5")
 
   const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
   assert.equal(chats.length, 3)

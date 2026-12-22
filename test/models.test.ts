@@ -53,28 +53,19 @@ void test("marks vision and image capability flags per model", () => {
 })
 
 void test("maps public model names to upstream ids", () => {
-  assert.equal(getModelId("claude-3-haiku"), "claude-3-haiku-20240307")
-  assert.equal(getModelId("gpt-4o-mini"), "gpt-4o-mini")
-  assert.equal(
-    getModelId("llama-3.3"),
-    "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-  )
-  assert.equal(
-    getModelId("mistral-small"),
-    "mistralai/Mistral-Small-24B-Instruct-2501",
-  )
-  assert.equal(getModelId("o3-mini"), "o3-mini")
+  assert.equal(getModelId("claude-3-haiku"), "claude-haiku-5-5")
+  assert.equal(getModelId("gpt-4o-mini"), "gpt-5.4-mini")
+  assert.equal(getModelId("llama-3.3"), "tinfoil/gemma4-31b")
+  assert.equal(getModelId("mistral-small"), "mistral-small-2603")
+  assert.equal(getModelId("o3-mini"), "gpt-6-luna")
 })
 
 void test("resolves aliases and upstream ids to canonical models", () => {
-  assert.equal(getModelId("llama"), "meta-llama/Llama-3.3-70B-Instruct-Turbo")
-  assert.equal(getModelId("LLAMA"), "meta-llama/Llama-3.3-70B-Instruct-Turbo")
-  assert.equal(
-    getModelId("mistral"),
-    "mistralai/Mistral-Small-24B-Instruct-2501",
-  )
-  assert.equal(getModelId("claude-haiku"), "claude-3-haiku-20240307")
-  assert.equal(getModelId("o3"), "o3-mini")
+  assert.equal(getModelId("llama"), "tinfoil/gemma4-31b")
+  assert.equal(getModelId("LLAMA"), "tinfoil/gemma4-31b")
+  assert.equal(getModelId("mistral"), "mistral-small-2603")
+  assert.equal(getModelId("claude-haiku"), "claude-haiku-5-5")
+  assert.equal(getModelId("o3"), "gpt-6-luna")
   assert.equal(resolveModelName("claude-haiku"), "claude-3-haiku")
   assert.equal(resolveModelName("  mistral  "), "mistral-small")
 })

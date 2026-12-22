@@ -30,7 +30,7 @@ void test("streams SSE chunks with OpenAI shape and a stop finish reason", async
   })
   assert.equal(chunks.length, 2)
   assert.equal(chunks[0].object, "chat.completion.chunk")
-  assert.equal(chunks[0].model, "gpt-4o-mini")
+  assert.equal(chunks[0].model, "gpt-5.4-mini")
   assert.equal(chunks[0].choices[0].delta.content, "Hello")
   assert.equal(chunks[0].choices[0].delta.role, "assistant")
   assert.equal(chunks[0].choices[0].finish_reason, null)
@@ -42,10 +42,16 @@ void test("streams SSE chunks with OpenAI shape and a stop finish reason", async
   assert.equal(chats[0].headers["x-vqd-4"], "fake-vqd-4")
   const payload = JSON.parse(chats[0].body) as {
     model: string
-    messages: Array<{ role: string; content: string }>
+    messages: Array<{
+      role: string
+      content: Array<{ type: string; text: string }>
+    }>
   }
-  assert.equal(payload.model, "gpt-4o-mini")
-  assert.ok(payload.messages[0].content.includes("USER: hi"))
+  assert.equal(payload.model, "gpt-5.4-mini")
+  assert.equal(payload.messages[0].content[0].type, "text")
+  assert.ok(payload.messages[0].content[0].text.includes("USER: hi"))
+  assert.equal(chats[0].headers["x-fe-version"], "dev-hash")
+  assert.equal(typeof chats[0].headers["x-fe-signals"], "string")
 })
 
 void test("returns a non-streaming JSON chat completion", async (t) => {
@@ -66,7 +72,7 @@ void test("returns a non-streaming JSON chat completion", async (t) => {
     }>
   }
   assert.equal(body.object, "chat.completion")
-  assert.equal(body.model, "gpt-4o-mini")
+  assert.equal(body.model, "gpt-5.4-mini")
   assert.equal(body.choices[0].message.role, "assistant")
   assert.equal(body.choices[0].message.content, "Hello world")
   assert.equal(body.choices[0].finish_reason, "stop")
@@ -269,15 +275,15 @@ void test("falls back to the next model when the primary is unavailable", async 
     model: string
     choices: Array<{ message: { content: string } }>
   }
-  assert.equal(body.model, "claude-3-haiku-20240307")
+  assert.equal(body.model, "claude-haiku-5-5")
   assert.equal(body.choices[0].message.content, "Hello world")
 
   const chats = upstream.requests.filter((item) => item.path.endsWith("/chat"))
   assert.equal(chats.length, 2)
   const first = JSON.parse(chats[0].body) as { model: string }
   const second = JSON.parse(chats[1].body) as { model: string }
-  assert.equal(first.model, "gpt-4o-mini")
-  assert.equal(second.model, "claude-3-haiku-20240307")
+  assert.equal(first.model, "gpt-5.4-mini")
+  assert.equal(second.model, "claude-haiku-5-5")
 })
 
 void test("maps an exhausted upstream fallback chain to 503", async (t) => {

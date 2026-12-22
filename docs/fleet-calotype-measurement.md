@@ -55,8 +55,10 @@ covers a fake 200 response with no token and a fake 200 response carrying
 After the client learned `x-vqd-hash-1`, a live image request on 2026-12-22
 returned HTTP 502 in `1.044976` s with
 `{"error":{"message":"Upstream chat request rejected the session token (HTTP 418)","type":"upstream_error"}}`
-and wrote no image; see
-[live-upstream-verification.md](live-upstream-verification.md).
+and wrote no image. Later on 2026-12-22 the challenge solver and current chat
+payload landed; a live image request through the local server then returned
+HTTP 200 in `8.045754` s with one base64 JPEG image (`59732` base64 characters).
+See [live-upstream-verification.md](live-upstream-verification.md).
 
 ## Status probe
 
