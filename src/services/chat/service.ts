@@ -3,7 +3,7 @@ import { events } from "fetch-event-stream"
 
 import type { ModelId } from "~/lib/models"
 
-import { BASE_URL } from "~/lib/constants"
+import { getConfig } from "~/config"
 import { createCookie } from "~/lib/headers"
 import { state } from "~/lib/state"
 
@@ -22,7 +22,7 @@ export async function chatCompletion(
     }),
   }
 
-  const response = await fetch(`${BASE_URL}/chat`, {
+  const response = await fetch(`${getConfig().baseUrl}/chat`, {
     method: "POST",
     headers,
     body: JSON.stringify(payload),

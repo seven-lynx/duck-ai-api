@@ -32,10 +32,34 @@ npx duck-ai-api --port 8080
 
 The server accepts several command line options:
 
-| Option        | Description            | Default |
-| ------------- | ---------------------- | ------- |
-| --port, -p    | Port to listen on      | 4141    |
-| --verbose, -v | Enable verbose logging | false   |
+| Option         | Description                                      | Default          |
+| -------------- | ------------------------------------------------ | ---------------- |
+| --port, -p     | Port to listen on                                | 4141             |
+| --host, -h     | Loopback host to bind (localhost, 127.0.0.0/8, ::1) | 127.0.0.1     |
+| --config, -c   | Path to a JSON config file                       | none             |
+| --verbose, -v  | Enable verbose logging                           | false            |
+| --print-config | Print the resolved configuration as JSON and exit | false           |
+
+### Configuration
+
+The server only binds to loopback addresses; a non-loopback host is rejected at startup.
+Resolution order is defaults, config file, environment variables, then CLI flags.
+
+Config file: pass `--config <path>` or set `DUCK_API_CONFIG`, or place
+`duck-ai-api.config.json` in the working directory. Keys are `host`, `port`,
+`verbose` and `baseUrl`:
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 4141,
+  "verbose": false,
+  "baseUrl": "https://duckduckgo.com/duckchat/v1"
+}
+```
+
+Environment variables: `DUCK_API_HOST`, `DUCK_API_PORT`, `DUCK_API_VERBOSE`,
+`DUCK_API_BASE_URL` and `DUCK_API_CONFIG`.
 
 ## Tested Tools Compatibility
 
