@@ -155,3 +155,20 @@ void test("built server still answers /v1/models", async (t: TestContext) => {
   assert.ok(gpt.aliases.includes("gpt4o-mini"))
   assert.ok(gpt.fallback.includes("claude-3-haiku"))
 })
+
+void test("built server reads a POST body on a model path", async (t: TestContext) => {
+  const port = await ephemeralPort()
+  const started = startBuiltServer(port, t)
+  await waitForHealth(`http://127.0.0.1:${port}/health`, started.output)
+
+  const response = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+    signal: AbortSignal.timeout(5000),
+  })
+
+  assert.equal(response.status, 400)
+  const body = (await response.json()) as { error: { type: string } }
+  assert.equal(body.error.type, "invalid_request_error")
+})

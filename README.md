@@ -157,6 +157,13 @@ Local-only helpers for running the fleet's free lane:
 node fleet/duck-client.mjs "Reply with OK"
 ```
 
+- `fleet/calotype-backend.mjs`: a ComfyUI-compatible HTTP backend so Calotype
+  can render through the local `/v1/images/generations` route:
+
+```sh
+node fleet/calotype-backend.mjs --port 4142
+```
+
 Run `node fleet/duck-client.mjs --help` for options.
 
 ## Upstream and local changes

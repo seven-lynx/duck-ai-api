@@ -72,7 +72,7 @@ async function readModel(c: Context): Promise<string | undefined> {
     return undefined
   }
   try {
-    const text = await c.req.raw.clone().text()
+    const text = await c.req.text()
     if (text.length > 65_536) return undefined
     const parsed: unknown = JSON.parse(text)
     if (typeof parsed !== "object" || parsed === null) return undefined
