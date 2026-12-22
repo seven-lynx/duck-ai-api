@@ -82,6 +82,25 @@ void test("returns a data URL when response_format asks for url", async (t) => {
   assert.equal(body.data[0].url, "data:image/png;base64,QUJD")
 })
 
+void test("reports 502 when b64_json is requested but upstream returns a URL", async (t) => {
+  await setup(t, {
+    chatResponses: [imageResponse("![cat](https://cdn.example.test/cat.png)")],
+  })
+
+  const response = await postImage({
+    prompt: "a cat",
+    response_format: "b64_json",
+  })
+
+  assert.equal(response.status, 502)
+  const body = (await response.json()) as {
+    error: { message: string; type: string }
+  }
+  assert.equal(body.error.type, "upstream_error")
+  assert.match(body.error.message, /b64_json/)
+  assert.match(body.error.message, /URL/)
+})
+
 void test("reports 502 when the chat reply has no image", async (t) => {
   await setup(t, {
     chatResponses: [imageResponse("I cannot draw that.")],
