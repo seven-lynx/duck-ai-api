@@ -1,0 +1,132 @@
+# QA audit
+
+Audited on 2026-12-22 at master commit bdf8ff1 (after PR #10), Node v24.24.0, Windows.
+No live upstream request was made; findings come from reading `src/`, `test/`, `scripts/` and
+`fleet/`, running the local suite, and running temporary local probes that were removed before
+commit.
+
+## Baseline
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | tests 105, pass 105, fail 0, cancelled 0, skipped 0, todo 0 |
+| `pnpm typecheck` | exit 0 |
+| `pnpm lint` | exit 0 |
+
+All pass counts above are from the 2026-12-22 run of this commit; no live upstream pass is claimed.
+
+## Test matrix
+
+Cells name the test file and test that covers the behavior. "Gap" points to a finding below.
+
+| Area | Happy | Boundary | Negative | Recovery |
+| --- | --- | --- | --- | --- |
+| `GET /health` | `test/health.test.ts` "built server answers /health on an ephemeral port" (status, version, modelCount, queueDepth, queueMax) | `test/metrics.test.ts` "queue and session gauges follow an in-flight request" checks live queueDepth/queueMax | Gap G6: no 503 subsystem-failure path or test | server smoke test starts built server on ephemeral port |
+| `GET /v1/models` | `test/models.test.ts` catalogue/flags/aliases; `test/health.test.ts` "built server still answers /v1/models" | `test/models.test.ts` aliases, case and whitespace (`"LLAMA"`, `"  mistral  "`), upstream ids | `test/models.test.ts` "rejects unknown model names and aliases" (unit); route 503 catch is G6 | not applicable |
+| `POST /v1/chat/completions` non-streaming | `test/chat.test.ts` "returns a non-streaming JSON chat completion" | `test/chat.test.ts` "rejects invalid chat requests with a 400 error" covers empty messages, bad JSON, unknown model | malformed chunk -> 502 in `test/chat.test.ts`; validation cases listed in G6 | retry 503, 418 refresh, 429 Retry-After, model fallback in `test/chat.test.ts` and `test/chat-418.test.ts`; truncated stream without `[DONE]` is G2 |
+| `POST /v1/chat/completions` streaming | `test/chat.test.ts` "streams SSE chunks with OpenAI shape and a stop finish reason" | `test/chat.test.ts` non-streaming `stream` omitted/false; `stream` type validation is G6 | malformed chunk -> SSE error event in `test/chat.test.ts` | client abort closes upstream in `test/chat-transport.test.ts`; truncated stream is G2; 418/429 shared refresh and fallback in `test/chat-418.test.ts` |
+| `POST /v1/images/generations` | `test/images-route.test.ts` markdown data URI -> `b64_json`; URL image; `/images/generations` alias; `response_format: "url"` | `test/images-route.test.ts` "rejects invalid prompts, sizes, models and formats with 400" (empty prompt, size, n, model, format, bad JSON) | `test/images-route.test.ts` "reports 502 when the chat reply has no image"; timeout -> 504 | no image-route 418/429 or 503 test (G6); `b64_json` with URL result is G4 |
+| Image parsing (`src/lib/images.ts`) | `test/images.test.ts` "parses markdown, html, bare data URI and bare image URLs in order" | dedupe and ordering asserted in same test; `test/images.test.ts` "returns the first inline image" | `test/images.test.ts` "ignores non-image links and malformed data URIs" | `test/images.test.ts` "converts a parsed image to the requested OpenAI shape"; URL result with `b64_json` is G4 |
+| Sessions (`src/lib/sessions.ts`) | `test/sessions.test.ts` create/get/refresh/token header | TTL exact boundary (`now = ttl` expires), 30 min default, LRU eviction | missing session rejects in `test/sessions.test.ts`; 429 once without looping | 418 refresh once and shared refresh budget in `test/sessions.test.ts` and `test/chat-418.test.ts`; response-body cleanup on refresh is G3 |
+| Upstream client retry/queue/timeout | `test/upstream-client.test.ts` retries 503/500 with backoff `[10, 20]` | four in-flight limit with queue drain; queue overflow with Retry-After | exhausted statuses and network failures; timeout with `retries: 0` -> 504 | timeout retry behavior is G1; 408 retry and abort-while-queued are G6 |
+| Status/VQD handshake | `test/status.test.ts` 200 with `x-vqd-hash-1`; `test/chat.test.ts` sends hash header | prefers `x-vqd-4` when both headers present; keeps older `x-vqd-4` | `test/status.test.ts` missing both headers -> typed 502, one request, secrets not logged; route walks bounded fallback in `test/chat.test.ts` | 418 token rotation in `test/chat.test.ts` and `test/chat-418.test.ts` |
+| Safety: auth/CORS/logs | `test/safety.test.ts` bearer extract/match; open routes without key; CORS allow/block/preflight | lowercase `bearer`, extra spaces, trailing query values; `test/metrics.test.ts` `/metrics` requires bearer | wrong bearer 401 with `WWW-Authenticate`; cross-origin without allowlist gets no header | `test/safety.test.ts` logs redacted path/model and no prompt/query secret; control-char truncation and inbound `x-request-id` are G6 |
+| Config / CLI entry | `test/config.test.ts` defaults, env, file, merge order, loopback guard, `--print-config` | port range, invalid booleans/URLs/origins, config file JSON errors, redaction of apiKey | non-loopback `--host 0.0.0.0` rejected; missing config file rejected | `test/health.test.ts` built server smoke; direct `--port`/`--verbose` flags and start scripts remain thin (G6) |
+| Fleet/client scripts | `test/fleet.test.ts` provider config matches catalogue; helper chat; bearer/429; CLI prompt; `test/calotype-backend.test.ts` graph extraction, probes, forward, idempotent prompt id, URL image, loopback guard | `test/calotype-backend.test.ts` mapSize fallback to `auto`, bad graph, missing history/view; `test/fleet.test.ts` invalid args | `test/calotype-backend.test.ts` Duck 500 -> 502, invalid prompt -> 400; `test/fleet.test.ts` missing prompt/unknown option -> exit 2 | `scripts/probe-status.mjs`, `scripts/badges.mjs` and some backend/client error paths have no tests (G5) |
+| Fake upstream fixture | `test/fake-upstream.test.ts` status, SSE chat, request capture, 404 | `vqdHeader: "x-vqd-hash-1"` and `null` options used by route tests | unknown route 404 | `vqdSequence` and `chatResponses` drive route recovery tests |
+
+## Coverage gaps and findings
+
+### G1 - High: timeouts are retried, contradicting the documented 30s 504 budget
+
+`src/services/upstream/client.ts:221-231` catches every fetch failure except `QueueOverflowError`
+and an externally aborted signal, then retries until `retries` is exhausted. `UpstreamTimeoutError`
+is therefore retried. With the production defaults (`timeoutMs: 30000`, `retries: 2`,
+`retryDelayMs: 250`) one stalled request can take three timeout windows plus backoff, about
+90.75s before returning 504. `README.md` says "Upstream timeout 30s ... The request gets HTTP 504"
+and lists retries on "408/5xx"; `docs/fleet-usage.md` says "Timeout | HTTP 504 after the 30s
+upstream timeout". The only timeout test, `test/upstream-client.test.ts` "times out a stalled
+upstream request", sets `retries: 0`, so the gap is hidden.
+
+Reproduction (temporary local probe, removed): `UpstreamClient` with `timeoutMs: 20, retries: 2,
+retryDelayMs: 0` against an abort-only fake fetch made 3 fetch calls and took 116ms before
+throwing `UpstreamTimeoutError`.
+
+### G2 - High: upstream stream ending without `[DONE]` is accepted as success
+
+- Non-streaming: `src/routes/chat-completions/route.ts:151-181` loops until the async generator
+  ends and returns HTTP 200 with `finish_reason: "stop"` even when `[DONE]` was never seen.
+- Streaming: `src/routes/chat-completions/stream.ts:100-112` buffers the previous chunk and only
+  writes it on the next chunk or in `writeDone`; if the upstream closes without `[DONE]`, the
+  last buffered chunk is never sent and the SSE response ends empty.
+
+Reproduction (temporary local probe, removed) against `test/fixtures/fake-upstream.ts` with one
+chunk and no `[DONE]`: non-streaming returned HTTP 200 with content `"partial"`; streaming
+returned HTTP 200 with an empty body. All current chat tests either include `[DONE]` or fail
+before the end of the stream.
+
+### G3 - Medium: first 418/429 response body is not discarded before session refresh
+
+`src/lib/sessions.ts:192-207` reads the first response status, then refreshes and retries without
+cancelling the first response body. Repeated 418/429 responses can retain sockets/response bodies
+until GC. No test asserts cancellation of the first response.
+
+### G4 - Medium: `response_format: "b64_json"` with a URL image returns `url`
+
+`src/lib/images.ts:99-107` returns `{ b64_json }` only when the parsed image is base64; when the
+upstream reply contains an image URL and the request asked for `b64_json`, it falls through to
+`{ url }`. `test/images.test.ts` only checks URL conversion with no format or `"url"`, and
+`test/images-route.test.ts` only asks for `"url"` or `b64_json` with a base64 image. This is a
+real response-shape gap for OpenAI-compatible clients asking for base64.
+
+### G5 - Medium/Low: CLI scripts and some fleet error paths have no tests
+
+- `scripts/probe-status.mjs`: no test references it (`git grep` finds only docs); argument
+  parsing (`--base-url`, `--timeout-ms`, unknown flag), `shapeOf`, human/JSON output, failure exit
+  1 and secret redaction are unverified. It also reports only `hasVqd4` even though current
+  upstream uses `x-vqd-hash-1` (docs mention the header names, so the probe is still diagnostic,
+  but the JSON key is misleading).
+- `scripts/badges.mjs`: no test references it; the pure renderer/CLI has no suite coverage.
+- `fleet/calotype-backend.mjs`: `readJsonBody` 1MB 413, invalid JSON 400, CLI `main`/`parseArgs`,
+  timeout/unreachable/non-PNG response paths are untested.
+- `fleet/duck-client.mjs`: timeout and network `DuckClientError` mapping, stdin prompt, `--json`
+  output and empty option values are untested.
+
+### G6 - Low/Medium: route and error-contract edge cases
+
+- `errorFromUpstreamResponse` mappings for upstream 400/404/422 -> local 400, 408 and 5xx -> 503,
+  other statuses -> 502 are not route-tested; `parseRetryAfter` HTTP-date/invalid values and
+  unknown-error `toApiError` -> 500 are untested.
+- Images route uses the shared session-refresh path but has no 418/429 or upstream 503 test.
+- Chat request validation lacks route tests for non-object body, missing/blank `model`,
+  non-array/empty `messages` items, invalid `role`, non-string `content` and non-boolean `stream`.
+- `/chat/completions` and `/models` aliases are not route-tested (only `/v1/...` and
+  `/images/generations`).
+- Abort-before-response (499), non-streaming client abort, `/health` 503 and `/models` route 503
+  are untested.
+- `src/lib/request-log.ts` control-character/truncation behavior and inbound `x-request-id`
+  handling are untested; `src/lib/headers.ts` and `src/lib/version.ts` fallback value `0.0.0`
+  have no direct unit tests.
+
+## Top fixes ranked by user impact
+
+1. **F1 (G1)**: stop retrying `UpstreamTimeoutError` in `requestWithRetries` so the documented
+   30s -> 504 budget holds and one slow upstream does not consume three slots and 90s. Safe,
+   small, and has a direct regression test. Selected for step `02-qa-fix-gap`.
+2. **F2 (G2)**: detect an upstream stream that ends without `[DONE]` and surface an error
+   (non-streaming 502, streaming SSE error), and flush the last buffered chunk rather than
+   returning silent partial success or an empty stream.
+3. **F3 (G3)**: cancel the first 418/429 response body before refreshing and retrying, with a test
+   using a response whose `body.cancel` is observed.
+4. **F4 (G4)**: return an explicit error or document/handle `b64_json` when the upstream only
+   provides a URL, with route and unit coverage.
+5. **F5 (G5)**: add focused CLI tests for `scripts/probe-status.mjs` (including no-secret output
+   and exit codes), `scripts/badges.mjs`, and the untested `calotype-backend`/`duck-client`
+   error paths; decide whether the probe JSON should expose `hasVqdHash1`.
+6. **F6 (G6)**: expand route/error-contract tests: upstream status mappings, payload validation,
+   aliases, image-route session/upstream failures, abort paths and log redaction boundaries.
+
+## Status
+
+- F1 is the selected highest-value safe gap for `11-qa-audit/02-qa-fix-gap`.
+- F2-F6 remain open as documented above.
