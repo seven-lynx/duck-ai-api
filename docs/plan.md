@@ -1,0 +1,83 @@
+# duck-ai-api
+
+User: 7 Lynx, running fleet agents and local tools that need a free, local OpenAI-compatible text and image endpoint.
+Problem: duck.ai gives several free models and GPT image output, but only behind a chat UI; a local wrapper must keep sessions alive, survive 418/429 and upstream breaks, and expose a stable OpenAI surface so agents can use it without a paid key. Outcome test: a local client can list models, stream a chat reply, and generate one image through localhost using one documented endpoint.
+Appetite: two working days for the working service and test suite; further work only after fleet use proves value.
+
+## Non-goals
+- Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
+- Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
+- Not building browser automation - because the upstream HTTP protocol is enough and a browser would add weight.
+
+## Data
+- Session: conversation id, VQD tokens, last used time; owned by the local process; retained for 30 minutes idle; deleted on eviction or restart.
+- Model entry: id, aliases, capabilities {chat, vision, image}, fallback list; owned by `models.ts`; kept in source; changed by commit.
+- Request log: request id, model, status, duration, no prompt or image body; owned by the process log; retained for the process lifetime; deleted on restart.
+
+## Interfaces
+### GET /v1/models
+- req-1: MUST return the available duck models with id, object and capability flags when the catalogue loads.
+- Errors: 503 JSON error when the model catalogue cannot load.
+
+### POST /v1/chat/completions
+- req-2: MUST stream SSE or return JSON chat completions with OpenAI-shaped choices, and MUST refresh the session on 418/429 once before failing.
+- req-3: MUST keep at most 4 concurrent upstream requests and return 429 with Retry-After when the local queue overflows.
+- Errors: 400 invalid request; 429 queue or upstream limit; 502 upstream shape error; 503 upstream unavailable; 504 timeout.
+
+### POST /v1/images/generations
+- req-4: MUST return one base64 or URL image for a valid prompt when duck.ai image output is available, and MUST report 502 when it is not.
+- Errors: 400 invalid prompt or size; 502 image missing from upstream; 504 timeout.
+
+### GET /health
+- req-5: MUST answer 200 with status, version, model count and queue depth while the process accepts requests.
+- Errors: 503 when a required subsystem failed to start.
+
+## Risks
+| Risk | Assumption | Impact | Cheapest test | Timebox |
+|---|---|---|---|---|
+| Upstream changes its protocol | duck.ai token/chain stays HTTP only | chat and image routes fail | one live chat request before each release | 10 minutes |
+| Image output is not promptable | GPT image mode exists in chat | req-4 impossible | try one image prompt by hand | 15 minutes |
+| Rate limits break the free lane | a single session is enough | 429s and retries loop | hit the same model 10 times in a row | 10 minutes |
+| The fork lacks tests | upstream code is small enough | silent regressions | add one fake-upstream test before any change | 30 minutes |
+
+## Done
+- Acceptance: a fresh local start serves `/health`, `/v1/models`, one streamed chat reply and one image; the queue and retry paths have tests; the README shows the exact start command.
+- Definition of done: code merged; tests green; acceptance checks passed by hand once; README runs from an empty checkout.
+
+## Verification
+| Req | Test or command | Environment | Evidence |
+|---|---|---|---|
+| req-1 | `pnpm test -- models` or the models test file | local | test output line with pass count |
+| req-2 | `pnpm test -- chat` (fake upstream stream + refresh) | local and ci | test output line |
+| req-3 | `pnpm test -- queue` | local and ci | test output line |
+| req-4 | `pnpm test -- images` and one live `/v1/images/generations` curl | local | test output and image file path |
+| req-5 | `pnpm test -- health` and `curl http://127.0.0.1:4141/health` | local and ci | JSON output quoted |
+
+## First slice
+Start the built server on a fake upstream, then prove `/v1/models`, one non-streamed chat reply, one streamed reply, and 429/418 session refresh through tests and curl; no image route yet.
+
+## Roadmap
+### Phase 1: Baseline and tests
+- Add a test runner, lint/build scripts and a fake-upstream fixture; make the fork pass clean.
+- Add `config.ts` with env/file parsing, loopback-only host guard and `--print-config`.
+- Add `/health` with version and queue fields; smoke-start the built server on an ephemeral port.
+
+### Phase 2: Sessions, retry and models
+- Build a bounded session store with TTL and a refresh on 418/429.
+- Add the upstream client with timeout, retries and the 4-request concurrency queue.
+- Add `/v1/models` with capability flags, aliases and fallback chains.
+
+### Phase 3: Streaming, errors and images
+- Finish SSE streaming with abort, plus typed error mapping and Retry-After.
+- Add `/v1/images/generations` and inline image parsing from chat responses.
+- Add tests for streaming, retries, fallbacks and image parsing.
+
+### Phase 4: Safety and operations
+- Add optional bearer auth, CORS allowlist and redacted request logs.
+- Add `/metrics` and queue/session gauges; document limits in README.
+- Package local start scripts and document the upstream-contribution split.
+
+### Phase 5: Fleet integration
+- Add the OpenClaw/fleet provider config and a small helper client for simple tasks.
+- Add and measure a Calotype image backend through the local Duck endpoint.
+- Write the fleet usage guide: when the free lane is allowed, privacy and fallback rules.
