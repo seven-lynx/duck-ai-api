@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="da-mono-title da-mono-desc">
+  <title id="da-mono-title">duck-ai-api monochrome mark</title>
+  <desc id="da-mono-desc">Single-ink geometric duck silhouette with horizontal bill and optical eye cutout framed between left and right API chevron brackets.</desc>
+  <!-- Left & Right API Chevron Brackets -->
+  <path d="M 142 156 L 68 256 L 142 356" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 370 156 L 444 256 L 370 356" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Horizontal Duck Bill (separated by clean gap) -->
+  <rect x="322" y="210" width="38" height="28" rx="14" fill="currentColor"/>
+  <!-- Geometric Duck Head & Body with Eye Cutout (evenodd) -->
+  <path fill="currentColor" fill-rule="evenodd" d="
+    M 268 158 A 50 50 0 1 1 226 235
+    C 204 266, 176 268, 162 246
+    C 155 252, 151 266, 150 284
+    C 148 338, 182 374, 236 374
+    C 284 374, 326 356, 336 314
+    C 344 278, 330 248, 298 244
+    A 50 50 0 0 0 268 158 Z
+    M 280 182 A 16 16 0 1 0 280 214 A 16 16 0 1 0 280 182 Z
+    M 280 190 A 8 8 0 1 1 280 206 A 8 8 0 1 1 280 190 Z
+  "/>
+</svg>
