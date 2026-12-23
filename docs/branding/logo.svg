@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="160" viewBox="0 0 680 160" role="img" aria-labelledby="da-logo-title da-logo-desc">
+  <title id="da-logo-title">duck-ai-api</title>
+  <desc id="da-logo-desc">duck-ai-api bracketed loopback duck mark and horizontal wordmark lockup.</desc>
+  <g transform="translate(8, 8) scale(0.28125)">
+    <rect x="24" y="24" width="464" height="464" rx="108" fill="#0C1117"/>
+    <path d="M 142 156 L 68 256 L 142 356" fill="none" stroke="#14B8A6" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 370 156 L 444 256 L 370 356" fill="none" stroke="#A78BFA" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="296" y="210" width="60" height="28" rx="14" fill="#FF7A2F"/>
+    <circle cx="268" cy="208" r="50" fill="#FFC83D"/>
+    <path d="M 162 246 C 178 274, 212 272, 238 244 L 292 244 C 330 244, 344 278, 336 314 C 326 356, 284 374, 236 374 C 182 374, 148 338, 150 284 C 151 266, 155 252, 162 246 Z" fill="#FFC83D"/>
+    <path d="M 192 296 C 222 288, 266 294, 286 318 C 266 340, 220 342, 192 322 Z" fill="#EAB308"/>
+    <circle cx="280" cy="198" r="16" fill="#14B8A6"/>
+    <circle cx="280" cy="198" r="8" fill="#0C1117"/>
+  </g>
+  <text x="176" y="92" font-family="'JetBrains Mono', 'Cascadia Mono', Inter, 'Segoe UI', sans-serif" font-size="60" font-weight="800" letter-spacing="-1.6" fill="#0C1117">duck<tspan fill="#0F766E">-ai-</tspan><tspan fill="#6D28D9">api</tspan></text>
+  <text x="178" y="128" font-family="'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="15" font-weight="600" letter-spacing="1.5" fill="#475569">127.0.0.1:4141 · OPENAI-COMPATIBLE DUCK.AI PROXY</text>
+</svg>
