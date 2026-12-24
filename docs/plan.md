@@ -86,3 +86,8 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 - test/safety.test.ts#1f2702be - redaction fixture: the query value is a placeholder, not a credential
 
+
+<!-- open-items -->
+- Duck AI API has no user guide or CHANGELOG: README.md opens with raw QVD notes and docs/ has no user-guide.md - opens when install, endpoints and limits are documented and release notes exist
+- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes
+<!-- /open-items -->
