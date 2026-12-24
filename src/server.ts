@@ -10,6 +10,7 @@ import { VERSION } from "./lib/version"
 import { completionRoutes } from "./routes/chat-completions/route"
 import { imageRoutes } from "./routes/images/route"
 import { modelRoutes } from "./routes/models/route"
+import { getPoolHealth } from "./services/status/service"
 import { getUpstreamClient } from "./services/upstream/instance"
 
 export const server = new Hono()
@@ -40,6 +41,7 @@ server.get("/health", (c) => {
       modelCount: MODELS.data.length,
       queueDepth: client.queueDepth,
       queueMax: client.maxRequests,
+      pool: getPoolHealth(),
     })
   } catch {
     return c.json(

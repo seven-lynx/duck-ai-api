@@ -22,6 +22,9 @@ const ENV_KEYS = new Set([
   "DUCK_API_CONFIG",
   "DUCK_API_KEY",
   "DUCK_API_CORS_ORIGINS",
+  "CLOUDFLARE_API_TOKEN",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "POLLINATIONS_API_KEY",
 ])
 
 function cleanEnv(): NodeJS.ProcessEnv {
@@ -124,6 +127,7 @@ void test("built server answers /health on an ephemeral port", async (t: TestCon
     modelCount: 5,
     queueDepth: 0,
     queueMax: MAX_CONCURRENT_REQUESTS,
+    pool: { ready: 1, cooling: 0, exhausted: 0, unconfigured: 1 },
   })
 })
 
