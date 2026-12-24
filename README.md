@@ -134,6 +134,24 @@ Credential-shaped fields are rejected and keys are never printed by `--print-con
 `GET /health` reports how many configured providers are ready, cooling, exhausted or
 unconfigured.
 
+### Pool benchmark
+
+`scripts/bench-pool.mjs` runs a fixed free-provider grid (prompts, sizes, seeds and at
+least two repeats) and records 429s, timeouts, other failures, latency, response bytes,
+resolved model, source and date. A provider with zero successes is unranked (`-`); paid
+providers never enter the table. Pacing waits between calls honour each free-tier
+interval (45 s for `pollinations`), and the report ends with the recommended commercial
+failover order.
+
+```sh
+# deterministic offline fixture, table or JSON
+node scripts/bench-pool.mjs --mock-fixture test/fixtures/pool-mock.json
+node scripts/bench-pool.mjs --mock-fixture test/fixtures/pool-mock.json --json
+
+# live run against the local gateway with pinned models
+node scripts/bench-pool.mjs --models pollinations/sana,cloudflare/flux-1-schnell --url http://127.0.0.1:4141
+```
+
 ### Metrics
 
 `GET /metrics` returns Prometheus text exposition format gauges for the local
