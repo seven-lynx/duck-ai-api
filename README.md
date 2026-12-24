@@ -88,10 +88,68 @@ Both controls are optional and default to off:
 
 ### Health
 
-`GET /health` returns status, version, model count and queue fields:
+`GET /health` returns status, version, model count, queue fields and pool readiness
+counts (`pool.ready`, `pool.cooling`, `pool.exhausted`, `pool.unconfigured`):
 
 ```sh
 curl http://127.0.0.1:4141/health
+```
+
+### Free-AI provider pool
+
+The image route also accepts two pool model forms:
+
+- `pool/image` picks the highest-priority ready provider and fails over on HTTP 429
+  (honouring `Retry-After`), 402/quota, 502/503/504 and network errors. A failed provider
+  cools down for the advertised retry time (or 30 seconds) and is skipped until the
+  cooldown ends; a 402 marks it quota-exhausted for the process lifetime.
+- `<provider>/<model>` pins one provider and model (for example
+  `cloudflare/flux-1-schnell` or `pollinations/sana`). A pinned provider never falls back
+  to another provider.
+
+Pool responses include `provider`, resolved `model`, `failover_from` (array of skipped or
+failed provider/model ids), `commercial` and `watermark` alongside `created` and `data`.
+
+Providers in this slice:
+
+| Provider | Credentials (environment only) | Notes |
+| --- | --- | --- |
+| `pollinations` | none (keyless) | free image route, 1 image / 45 s per IP, capped at 768px |
+| `cloudflare` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Workers AI free image models |
+
+Non-secret policy lives in the config file (`enabled`, `priority`, lower runs first).
+Credential-shaped fields are rejected and keys are never printed by `--print-config`:
+
+```json
+{
+  "pool": {
+    "providers": {
+      "cloudflare": { "enabled": true, "priority": 1 },
+      "pollinations": { "enabled": true, "priority": 5 }
+    }
+  }
+}
+```
+
+`GET /health` reports how many configured providers are ready, cooling, exhausted or
+unconfigured.
+
+### Pool benchmark
+
+`scripts/bench-pool.mjs` runs a fixed free-provider grid (prompts, sizes, seeds and at
+least two repeats) and records 429s, timeouts, other failures, latency, response bytes,
+resolved model, source and date. A provider with zero successes is unranked (`-`); paid
+providers never enter the table. Pacing waits between calls honour each free-tier
+interval (45 s for `pollinations`), and the report ends with the recommended commercial
+failover order.
+
+```sh
+# deterministic offline fixture, table or JSON
+node scripts/bench-pool.mjs --mock-fixture test/fixtures/pool-mock.json
+node scripts/bench-pool.mjs --mock-fixture test/fixtures/pool-mock.json --json
+
+# live run against the local gateway with pinned models
+node scripts/bench-pool.mjs --models pollinations/sana,cloudflare/flux-1-schnell --url http://127.0.0.1:4141
 ```
 
 ### Metrics

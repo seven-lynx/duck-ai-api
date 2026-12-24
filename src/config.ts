@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
+import type { PoolConfig } from "./lib/pool-providers"
+
 import { DEFAULT_BASE_URL } from "./lib/constants"
+import { parsePoolConfig } from "./lib/pool-providers"
 
 export interface AppConfig {
   host: string
@@ -10,6 +13,7 @@ export interface AppConfig {
   baseUrl: string
   apiKey?: string
   corsOrigins?: Array<string>
+  pool?: PoolConfig
 }
 
 export interface ConfigOverrides {
@@ -191,6 +195,14 @@ function parseConfigData(
       data.corsOrigins,
       `${source}: corsOrigins`,
     )
+  }
+  if (data.pool !== undefined) {
+    try {
+      result.pool = parsePoolConfig(data.pool, `${source}: pool`)
+    } catch (error) {
+      if (error instanceof Error) throw new ConfigError(error.message)
+      throw error
+    }
   }
   return result
 }

@@ -17,6 +17,7 @@ import {
   resolveModelName,
   type ModelName,
 } from "~/lib/models"
+import { generatePoolImage, parsePoolImageModel } from "~/lib/pool-image"
 import {
   chatCompletionContent,
   type ChatCompletionPayload,
@@ -40,6 +41,7 @@ const ALLOWED_SIZES = new Set([
 interface ValidatedImageRequest {
   prompt: string
   model: string
+  size: string | undefined
   responseFormat: ImageResponseFormat | undefined
 }
 
@@ -56,11 +58,12 @@ function parseImagePayload(raw: unknown): ValidatedImageRequest {
     throw new InvalidRequestError("Request body must be a JSON object")
   }
   const record = raw as Record<string, unknown>
-  validateCountAndSize(record)
+  const size = validateCountAndSize(record)
 
   return {
     prompt: validatePrompt(record.prompt),
     model: validateModel(record.model),
+    size,
     responseFormat: validateResponseFormat(record.response_format),
   }
 }
@@ -90,18 +93,19 @@ function validateResponseFormat(
   return value
 }
 
-function validateCountAndSize(record: Record<string, unknown>): void {
+function validateCountAndSize(
+  record: Record<string, unknown>,
+): string | undefined {
   if (record.n !== undefined && record.n !== 1) {
     throw new InvalidRequestError("n must be 1")
   }
-  if (
-    record.size !== undefined
-    && (typeof record.size !== "string" || !ALLOWED_SIZES.has(record.size))
-  ) {
+  if (record.size === undefined) return undefined
+  if (typeof record.size !== "string" || !ALLOWED_SIZES.has(record.size)) {
     throw new InvalidRequestError(
       `size must be one of ${[...ALLOWED_SIZES].join(", ")}`,
     )
   }
+  return record.size
 }
 
 function resolveImageModel(model: string): ModelName {
@@ -139,6 +143,26 @@ async function generateImage(
   request: ValidatedImageRequest,
   link: ReturnType<typeof linkRequestAbort>,
 ): Promise<Response> {
+  if (parsePoolImageModel(request.model) !== undefined) {
+    const pool = await generatePoolImage({
+      prompt: request.prompt,
+      model: request.model,
+      size: request.size,
+      responseFormat: request.responseFormat,
+      signal: link.signal,
+    })
+    link.cleanup()
+    return c.json({
+      created: Math.floor(Date.now() / 1000),
+      data: [pool.image],
+      provider: pool.provider,
+      model: pool.model,
+      failover_from: pool.failoverFrom,
+      commercial: pool.commercial,
+      watermark: pool.watermark,
+    })
+  }
+
   const modelName = resolveImageModel(request.model)
   const payload = buildImageChatPayload(modelName, request.prompt)
   const content = await chatCompletionContent(payload, {

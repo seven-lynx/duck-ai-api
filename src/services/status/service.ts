@@ -1,6 +1,7 @@
 import consola from "consola"
 
 import { UpstreamResponseError, errorFromUpstreamResponse } from "~/lib/errors"
+import { getPoolStatusCounts, type PoolStatusCounts } from "~/lib/pool-state"
 import { VQD4_HEADER, VQD_HASH_HEADER, type VqdToken } from "~/lib/sessions"
 import { state } from "~/lib/state"
 import { isVqdChallengeToken, solveVqdChallenge } from "~/lib/vqd-challenge"
@@ -92,4 +93,11 @@ function missingVqdHeaderError(
 
 interface StatusResponse {
   status: string
+}
+
+/** Pool readiness summary for `/health`; counts only, never credential values. */
+export function getPoolHealth(
+  env?: Record<string, string | undefined>,
+): PoolStatusCounts {
+  return getPoolStatusCounts({ env })
 }

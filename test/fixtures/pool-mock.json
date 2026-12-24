@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-24T17:30:00Z",
+  "source": "fixture",
+  "modality": "image",
+  "grid": {
+    "prompts": [
+      "a ceramic cup on a plain white table",
+      "a red bicycle beside a canal at noon"
+    ],
+    "sizes": ["512x512", "1024x1024"],
+    "seeds": [7],
+    "repeats": 2
+  },
+  "providers": [
+    {
+      "id": "cloudflare",
+      "model": "flux-1-schnell",
+      "tier": "official",
+      "commercial": true,
+      "watermark": false,
+      "minIntervalMs": 0,
+      "runs": [
+        { "status": 200, "latencyMs": 1200, "bytes": 48000 },
+        { "status": 200, "latencyMs": 1400, "bytes": 47000 },
+        { "status": 200, "latencyMs": 1100, "bytes": 46000 },
+        { "status": 429, "latencyMs": 50, "bytes": 0 },
+        { "status": 200, "latencyMs": 1300, "bytes": 49000 },
+        { "status": 200, "latencyMs": 1500, "bytes": 48000 },
+        { "status": 200, "latencyMs": 1250, "bytes": 47500 },
+        { "status": 200, "latencyMs": 1350, "bytes": 48500 }
+      ]
+    },
+    {
+      "id": "pollinations",
+      "model": "sana",
+      "tier": "official",
+      "commercial": true,
+      "watermark": false,
+      "minIntervalMs": 45000,
+      "runs": [
+        { "status": 200, "latencyMs": 2100, "bytes": 38000 },
+        { "status": 200, "latencyMs": 2300, "bytes": 37000 },
+        { "timeout": true, "latencyMs": 60000 },
+        { "timeout": true, "latencyMs": 60000 },
+        { "status": 429, "latencyMs": 40, "bytes": 0 },
+        { "status": 429, "latencyMs": 30, "bytes": 0 },
+        { "status": 500, "latencyMs": 80, "bytes": 0 },
+        { "status": 200, "latencyMs": 2500, "bytes": 39000 }
+      ]
+    },
+    {
+      "id": "broken",
+      "model": "image-1",
+      "tier": "official",
+      "commercial": true,
+      "watermark": false,
+      "minIntervalMs": 0,
+      "runs": [
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 },
+        { "status": 503, "latencyMs": 100 }
+      ]
+    },
+    {
+      "id": "paid-cloud",
+      "model": "pro-model",
+      "tier": "paid",
+      "paid": true,
+      "commercial": false,
+      "watermark": false,
+      "minIntervalMs": 0,
+      "runs": [
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 },
+        { "status": 200, "latencyMs": 500, "bytes": 90000 }
+      ]
+    }
+  ]
+}

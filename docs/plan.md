@@ -12,6 +12,8 @@ Appetite: two working days for the working service and test suite; further work 
 ## Data
 - Session: conversation id, VQD tokens, last used time; owned by the local process; retained for 30 minutes idle; deleted on eviction or restart.
 - Model entry: id, aliases, capabilities {chat, vision, image}, fallback list; owned by `models.ts`; kept in source; changed by commit.
+- Provider record: id, capabilities {chat, vision, image, video}, official/unofficial tier, commercial and watermark flags, enabled, priority, verified date and credential env var *names*; owned by `src/lib/pool-providers.ts`; non-secret policy lives in config, credential values only in environment variables; changed by commit.
+- Pool state: per-provider cooldown deadline or quota-exhausted flag; owned by process memory in `src/lib/pool-image.ts`; deleted on restart.
 - Request log: request id, model, status, duration, no prompt or image body; owned by the process log; retained for the process lifetime; deleted on restart.
 
 ## Interfaces
@@ -26,10 +28,11 @@ Appetite: two working days for the working service and test suite; further work 
 
 ### POST /v1/images/generations
 - req-4: MUST return one base64 or URL image for a valid prompt when duck.ai image output is available, and MUST report 502 when it is not.
-- Errors: 400 invalid prompt or size; 502 image missing from upstream; 504 timeout.
+- req-6: MUST accept `model: "pool/image"` and `"<provider>/<model>"`; `pool/image` MUST fail over on 429 (honouring Retry-After), 402/quota, 502/503/504 and network errors with a per-provider cooldown; a pinned provider MUST NOT fall back; responses MUST include provider, resolved model, failover_from, commercial and watermark.
+- Errors: 400 invalid prompt, size or model; 429 pool provider rate limited (Retry-After); 502 image missing from upstream; 503 no pool provider ready; 504 timeout.
 
 ### GET /health
-- req-5: MUST answer 200 with status, version, model count and queue depth while the process accepts requests.
+- req-5: MUST answer 200 with status, version, model count, queue depth and pool counts (ready, cooling, exhausted, unconfigured) while the process accepts requests.
 - Errors: 503 when a required subsystem failed to start.
 
 ## Risks
@@ -82,7 +85,18 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 - Add and measure a Calotype image backend through the local Duck endpoint.
 - Write the fleet usage guide: when the free lane is allowed, privacy and fallback rules.
 
+### Phase 6: Free-AI provider pool
+- Add the provider registry (pollinations keyless, cloudflare env key) with non-secret policy and env-only credentials.
+- Accept `pool/image` and `<provider>/<model>` on image generation with failover, Retry-After cooldown and provider metadata; report ready/cooling/exhausted/unconfigured counts in `/health`.
+- Add the repeatable pool benchmark (`scripts/bench-pool.mjs --mock-fixture`).
+
 ## Checked, not secrets
 
 - test/safety.test.ts#1f2702be - redaction fixture: the query value is a placeholder, not a credential
 
+
+<!-- open-items -->
+- Free-AI provider pool (gateway image pool slice) - see docs/features/free-ai-provider-pool.md; opens when segment 18-free-ai-provider-pool passes
+- Duck AI API has no user guide or CHANGELOG: README.md opens with raw QVD notes and docs/ has no user-guide.md - opens when install, endpoints and limits are documented and release notes exist
+- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes
+<!-- /open-items -->
