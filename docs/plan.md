@@ -88,6 +88,7 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 
 <!-- open-items -->
+- Free-AI provider pool (gateway image pool slice) - see docs/features/free-ai-provider-pool.md; opens when segment 18-free-ai-provider-pool passes
 - Duck AI API has no user guide or CHANGELOG: README.md opens with raw QVD notes and docs/ has no user-guide.md - opens when install, endpoints and limits are documented and release notes exist
 - Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes
 <!-- /open-items -->
