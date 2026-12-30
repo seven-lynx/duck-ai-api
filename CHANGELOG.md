@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Entries before `0.0.7` were tagged in the upstream history this fork carries and
+predate this file; the comparison link at the foot of the page lists them.
+
+## [Unreleased]
+
+Work merged into this fork since the upstream `v0.0.7` tag. Nothing here is on
+the npm registry yet: the published package is still upstream's `0.0.7`.
+
+### Added
+
+- A test runner, fake-upstream fixture, lint/build scripts and typed error
+  mapping, so the fork passes its own suite.
+- `--print-config` plus file, environment and flag configuration with a
+  loopback-only host guard.
+- `GET /health` with version, model count and queue depth.
+- A bounded session store with a 30-minute idle TTL, a refresh on upstream
+  `418`/`429`, and a 4-request concurrency queue with a 16-request waiting
+  limit.
+- SSE streaming with abort handling, inline image parsing and
+  `POST /v1/images/generations`.
+- Optional bearer auth, a CORS allowlist, redacted request logs and
+  `GET /metrics` queue and session gauges.
+- A solver for the duck.ai `x-vqd-hash-1` challenge, measured against the live
+  endpoint on 2026-12-22, so chat and image requests answer `200` on the current
+  upstream.
+- Fleet integration: an OpenClaw provider fragment, a dependency-free chat
+  client, a Calotype image backend and the fleet usage guide.
+- A free image-provider pool: `pool/image` with failover, `Retry-After` cooldown
+  and per-provider metadata, `<provider>/<model>` pinning for `pollinations` and
+  `cloudflare`, pool counts in `/health`, and pinned models in `/v1/models`.
+- `scripts/bench-pool.mjs`, a repeatable free-provider benchmark with an offline
+  fixture.
+- `docs/user-guide.md`, this changelog, and a README that opens on the project
+  instead of on working notes.
+
+### Changed
+
+- `/v1/models`, `/v1/chat/completions` and `/v1/images/generations` keep their
+  unprefixed aliases for tools that call without the prefix.
+- README limits, safety controls and start commands now match the source.
+
+### Fixed
+
+- The first `418`/`429` response body is cancelled before the session refresh.
+- An upstream stream that ends without `[DONE]` no longer hangs the client.
+- An image that arrives as a URL is returned instead of failing the request.
+- The upstream stream and error contract have route-level tests.
+
+## [0.0.7] - 2025-03-08
+
+The last version tagged in the upstream history before this fork's changes. See
+the [v0.0.6...v0.0.7](https://github.com/seven-lynx/duck-ai-api/compare/v0.0.6...v0.0.7)
+diff for the included commits.
+
+## [0.0.1 - 0.0.6] - 2025-03-07
+
+Early upstream tags, kept without individual notes. See the
+[v0.0.1...v0.0.7](https://github.com/seven-lynx/duck-ai-api/compare/v0.0.1...v0.0.7)
+diff.
