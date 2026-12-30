@@ -49,6 +49,8 @@ benchmark ranks providers by success, latency and critic quality.
 - **MUST** return resolved `provider`, `model`, `failover_from` (array), `commercial` and
   `watermark` in image responses, and expose ready/cooling/exhausted/unconfigured counts in
   `/health` without creating a socket bound beyond loopback.
+- **MUST** list `pool/image` and every configured provider model in `/v1/models` with the provider
+  as owner and its license facts, so a consumer discovers the pool instead of hardcoding a name.
 - **MUST** keep credentials in environment variables only. `duck-ai-api.config.json` holds
   non-secret provider policy only; config errors and `--print-config`/logs **MUST NOT** echo keys.
 - **MUST** support an async video contract before any video provider is added: submit -> job id,

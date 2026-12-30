@@ -151,7 +151,14 @@ void test("built server still answers /v1/models", async (t: TestContext) => {
     }>
   }
   assert.equal(body.object, "list")
-  assert.equal(body.data.length, 5)
+  assert.deepEqual(
+    body.data.slice(0, 5).map((model) => model.id),
+    ["claude-3-haiku", "gpt-4o-mini", "llama-3.3", "mistral-small", "o3-mini"],
+  )
+  assert.ok(
+    body.data.some((model) => model.id === "pool/image"),
+    "the built server must list the pool",
+  )
 
   const gpt = body.data.find((model) => model.id === "gpt-4o-mini")
   assert.ok(gpt)

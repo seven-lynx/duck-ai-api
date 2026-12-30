@@ -110,6 +110,12 @@ The image route also accepts two pool model forms:
 Pool responses include `provider`, resolved `model`, `failover_from` (array of skipped or
 failed provider/model ids), `commercial` and `watermark` alongside `created` and `data`.
 
+`GET /v1/models` lists `pool/image` and one `<provider>/<model>` entry for every provider that
+is enabled and has its credentials, so a client can discover the pool instead of hardcoding a
+name. Each pinned entry names its provider in `owned_by` and carries `pool.tier`,
+`pool.commercial`, `pool.watermark`, `pool.keyless` and `pool.verified`; an unkeyed or disabled
+provider contributes nothing.
+
 Providers in this slice:
 
 | Provider | Credentials (environment only) | Notes |

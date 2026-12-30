@@ -19,6 +19,7 @@ Appetite: two working days for the working service and test suite; further work 
 ## Interfaces
 ### GET /v1/models
 - req-1: MUST return the available duck models with id, object and capability flags when the catalogue loads.
+- req-7: MUST also list `pool/image` and every enabled provider model whose credentials are present as `<provider>/<model>`, owned by that provider, image-capable, with a pool block naming tier, commercial, watermark, keyless and verified date; an unkeyed or disabled provider contributes no pinned entry.
 - Errors: 503 JSON error when the model catalogue cannot load.
 
 ### POST /v1/chat/completions
@@ -55,6 +56,7 @@ Appetite: two working days for the working service and test suite; further work 
 | req-3 | `pnpm test -- queue` | local and ci | test output line |
 | req-4 | `pnpm test -- images` and one live `/v1/images/generations` curl | local | test output and image file path |
 | req-5 | `pnpm test -- health` and `curl http://127.0.0.1:4141/health` | local and ci | JSON output quoted |
+| req-7 | `node --import tsx --test test\pool-models.test.ts` | local and ci | test output line with pass count |
 
 ## First slice
 Start the built server on a fake upstream, then prove `/v1/models`, one non-streamed chat reply, one streamed reply, and 429/418 session refresh through tests and curl; no image route yet.
@@ -89,6 +91,7 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 - Add the provider registry (pollinations keyless, cloudflare env key) with non-secret policy and env-only credentials.
 - Accept `pool/image` and `<provider>/<model>` on image generation with failover, Retry-After cooldown and provider metadata; report ready/cooling/exhausted/unconfigured counts in `/health`.
 - Add the repeatable pool benchmark (`scripts/bench-pool.mjs --mock-fixture`).
+- List `pool/image` and each configured provider's models in `/v1/models` with provider ownership, license flags and the verified date.
 
 ## Checked, not secrets
 
@@ -96,7 +99,6 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 
 <!-- open-items -->
-- Free-AI provider pool (gateway image pool slice) - see docs/features/free-ai-provider-pool.md; opens when segment 18-free-ai-provider-pool passes
 - Duck AI API has no user guide or CHANGELOG: README.md opens with raw QVD notes and docs/ has no user-guide.md - opens when install, endpoints and limits are documented and release notes exist
 - Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes
 <!-- /open-items -->
