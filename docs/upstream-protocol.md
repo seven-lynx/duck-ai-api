@@ -70,6 +70,24 @@ print, log or commit the token or the challenge body.
    `tinfoil/gemma4-31b`, `mistral-small` -> `mistral-small-2603`, `o3-mini` ->
    `gpt-6-luna`.
 
+## Session chain (QVD)
+
+A QVD value is a per-conversation chain identifier, not a bearer token. The
+chain works like this:
+
+1. `GET /status` issues a new QVD (`x-vqd-4` on older upstreams, the
+   `x-vqd-hash-1` challenge on current ones).
+2. The first chat message sends that value; the upstream answers with the next
+   QVD in the chain.
+3. The returned value continues only that conversation. A message carrying a
+   value from a different history is rejected, so the token has to travel with
+   its conversation and be replaced by the next one after every reply.
+
+The local process keeps that chain in a bounded, in-memory session store keyed
+by conversation, drops it after 30 minutes idle and evicts the least recently
+used session past 64. A restart begins a new chain; a `418`/`429` refreshes the
+chain once through another `/status` request before the request fails.
+
 ## Earlier 418 measurement
 
 Before the challenge solver was implemented, the same status response was

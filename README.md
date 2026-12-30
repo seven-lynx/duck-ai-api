@@ -1,18 +1,14 @@
-QVD IS SOME SORT OF CHAT IDENTIFIER
-EACH CHAT HISTORY HAS ITS OWN CHAIN OF QVD
-
-STATUS -> GENERATE NEW QVD
-FIRST MESSAGE (SEND QVD) -> GET BACK NEW QVD
-
-THE NEW QVD CAN ONLY BE USED TO CONTINUE THAT MESSAGE
-
-MESSAGES WITH DIFFERENT HISTORY WON'T WORK
-
 # Duck AI API
 
 ## Project Overview
 
-A wrapper around GitHub DuckDuckGo AI API to make it OpenAI compatible, making it usable for other tools.
+A local server that wraps the duck.ai chat API in an OpenAI-compatible surface,
+so an editor, an agent or a script can list models, stream a chat reply and
+generate an image over `http://127.0.0.1:4141` without a paid key.
+
+Start with [docs/user-guide.md](docs/user-guide.md) for install, every
+endpoint and the limits; [CHANGELOG.md](CHANGELOG.md) carries the release notes,
+and [docs/plan.md](docs/plan.md) the roadmap.
 
 ## Using with npx
 
