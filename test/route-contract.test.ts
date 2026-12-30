@@ -121,10 +121,15 @@ void test("serves the /models alias with the same catalogue as /v1/models", asyn
     data: Array<{ id: string }>
   }
   assert.equal(body.object, "list")
-  assert.deepEqual(
-    body.data.map((model) => model.id),
-    ["claude-3-haiku", "gpt-4o-mini", "llama-3.3", "mistral-small", "o3-mini"],
-  )
+  const ids = body.data.map((model) => model.id)
+  assert.deepEqual(ids.slice(0, MODELS.data.length), [
+    "claude-3-haiku",
+    "gpt-4o-mini",
+    "llama-3.3",
+    "mistral-small",
+    "o3-mini",
+  ])
+  assert.ok(ids.includes("pool/image"), ids.join(", "))
 })
 
 void test("maps upstream chat statuses to local error contracts", async (t: TestContext) => {
@@ -250,12 +255,15 @@ void test("returns 503 when the health subsystem fails", async (t: TestContext) 
 })
 
 void test("returns 503 when the model catalogue cannot load", async (t: TestContext) => {
-  const models = MODELS as unknown as { toJSON?: () => unknown }
-  models.toJSON = () => {
-    throw new Error("catalogue unavailable")
-  }
+  const original = Object.getOwnPropertyDescriptor(MODELS, "data")
+  Object.defineProperty(MODELS, "data", {
+    configurable: true,
+    get() {
+      throw new Error("catalogue unavailable")
+    },
+  })
   t.after(() => {
-    delete models.toJSON
+    if (original !== undefined) Object.defineProperty(MODELS, "data", original)
   })
 
   const response = await server.request("http://localhost/models")
