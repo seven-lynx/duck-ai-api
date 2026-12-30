@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Entries before `0.0.7` were tagged in the upstream history this fork carries and
 predate this file; the comparison link at the foot of the page lists them.
 
+Each tag also has one note under [`docs/releases/`](docs/releases/), naming the tag,
+its date and the commits it shipped. The tags are cut and no GitHub release is
+published for them: opening a release, and its text, is an owner decision.
+
 ## [Unreleased]
 
 Work merged into this fork since the upstream `v0.0.7` tag. Nothing here is on

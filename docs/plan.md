@@ -99,5 +99,5 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 
 <!-- open-items -->
-- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes
+- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes -> 21-duck-ai-api-publishes-no-github-releases-for-its
 <!-- /open-items -->
