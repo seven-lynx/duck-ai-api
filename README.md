@@ -8,7 +8,8 @@ generate an image over `http://127.0.0.1:4141` without a paid key.
 
 Start with [docs/user-guide.md](docs/user-guide.md) for install, every
 endpoint and the limits; [CHANGELOG.md](CHANGELOG.md) carries the release notes,
-and [docs/plan.md](docs/plan.md) the roadmap.
+and [docs/plan.md](docs/plan.md) the roadmap, whose phases and rows each
+carry a status.
 
 ### Start from a checkout
 
