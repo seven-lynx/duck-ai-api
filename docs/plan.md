@@ -91,6 +91,20 @@ upstream, with the 2026-12-22 curl measurements kept below as history.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 28: the-roadmap-does-not-say-what-is-done
+
+The last two lines of this file under `## Roadmap` are the only place a reader can
+learn which phase exists and whether it is done, and they are a flat list of
+bullets with no status on any of them: `- Add and measure a Calotype image backend
+through the local Duck endpoint.` reads the same today as on the day it was
+written, though `README.md` has listed the fleet integration under what the fork
+ships since segment 20. A reader comparing the two documents cannot tell whether
+the roadmap is a record, a wish list or a plan. This slice writes the status into
+the roadmap - one status per phase heading and one per row, each naming the
+segment or tag that settled it - and puts `test/phase-status.test.ts` under it, so
+a row cannot keep a stale status once a later segment lands the work. Phase 6 is
+the row that matters: it closed across segments 22 to 27 and said nothing.
+
 ## Non-goals
 
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
