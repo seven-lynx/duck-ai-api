@@ -96,18 +96,32 @@ async function waitForHealth(
   throw new Error(`server did not answer /health:\n${output()}`)
 }
 
+/** The JPEG prefix the fake upstream's inline image carries. */
+const IMAGE_PREFIX = "/9j/4AAQSkZJ"
+
 /**
  * Starts the built server on an ephemeral loopback port against the fake
  * upstream, the same way `test/health.test.ts` smoke-tests the build, and waits
- * for `/health` so the probes never race the boot.
+ * for `/health` so the probes never race the boot. The upstream sends a cookie,
+ * a VQD token and an inline image, so the script's output can be checked for all
+ * three.
  */
 async function startServer(t: TestContext): Promise<StartedServer> {
   const upstream = await startFakeUpstream({
+    vqd: "upstream-vqd-token-value",
     vqdHeader: "x-vqd-4",
+    headers: {
+      "set-cookie":
+        "duck-session=upstream-session-cookie-value; Path=/; HttpOnly",
+      // Readable from the client, so a leak of a cookie-shaped header value is
+      // observable; `set-cookie` itself is hidden by fetch.
+      "x-upstream-cookie": "duck-session=upstream-session-cookie-value",
+      "x-vqd-echo": "upstream-vqd-token-value",
+    },
     chunks: [
       {
         role: "assistant",
-        message: "![image](data:image/jpeg;base64,/9j/4AAQSkZJ)",
+        message: `![image](data:image/jpeg;base64,${IMAGE_PREFIX})`,
         created: 1700000000,
         action: "success",
       },
@@ -145,11 +159,13 @@ async function startServer(t: TestContext): Promise<StartedServer> {
 
 async function runAcceptance(
   args: Array<string>,
+  extraEnv: Record<string, string> = {},
 ): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
     const { stdout, stderr } = await run(process.execPath, [SCRIPT, ...args], {
       cwd: REPO_ROOT,
       encoding: "utf8",
+      env: { ...cleanEnv(), ...extraEnv },
     })
     return { stdout, stderr, code: 0 }
   } catch (error) {
@@ -213,5 +229,94 @@ void test("prints one line per probe and exits 0 against the fixture", async (t:
     assert.equal(line.ok, true, `${line.probe} ok`)
     assert.equal(typeof line.ms, "number", `${line.probe} ms`)
     assert.equal(typeof line.shape, "string", `${line.probe} shape`)
+  }
+})
+
+/**
+ * Values that reach a probe's response and must never reach the script's
+ * output. The cookie is sent by the fixture and dropped by the local server, so
+ * it is asserted too: a proxy that stops stripping it would be caught here.
+ */
+const SECRETS = {
+  cookie: "upstream-session-cookie-value",
+  vqd: "upstream-vqd-token-value",
+  image: IMAGE_PREFIX,
+} as const
+
+function assertNoSecret(text: string, mode: string): void {
+  for (const [name, value] of Object.entries(SECRETS)) {
+    assert.equal(
+      text.includes(value),
+      false,
+      `${mode} output must not print the ${name} value`,
+    )
+  }
+}
+
+void test("does not print a reply body that carries an inline image", async (t: TestContext) => {
+  const server = await startServer(t)
+
+  for (const mode of [["--json"], ["--json", "--verbose"], ["--verbose"], []]) {
+    const result = await runAcceptance(["--base-url", server.origin, ...mode])
+    const label = mode.length === 0 ? "plain" : mode.join(" ")
+    assertNoSecret(result.stdout, label)
+    assertNoSecret(result.stderr, label)
+  }
+
+  // The fixture really does put the image in the chat reply, so the assertions
+  // above are not passing over an empty response.
+  const chat = await fetch(`${server.origin}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      messages: [{ role: "user", content: "hi" }],
+    }),
+  })
+  assert.equal(chat.status, 200)
+  assert.equal(
+    (await chat.text()).includes(IMAGE_PREFIX),
+    true,
+    "the fixture must return the inline image, or the leak check proves nothing",
+  )
+})
+
+void test("a bearer key in the environment is printed nowhere", async (t: TestContext) => {
+  const server = await startServer(t)
+  const key = "local-bearer-key-value"
+
+  const result = await runAcceptance(["--base-url", server.origin, "--json"], {
+    DUCK_API_KEY: key,
+  })
+
+  assert.equal(
+    result.stdout.includes(key),
+    false,
+    "stdout must not print the key",
+  )
+  assert.equal(
+    result.stderr.includes(key),
+    false,
+    "stderr must not print the key",
+  )
+})
+
+void test("a failed probe reports its error without a response body", async () => {
+  const port = await ephemeralPort()
+
+  const result = await runAcceptance([
+    "--base-url",
+    `http://127.0.0.1:${port}`,
+    "--json",
+    "--timeout-ms",
+    "2000",
+  ])
+
+  assert.equal(result.code, 1, "no server means every probe fails")
+  const lines = probeLines(result.stdout)
+  assert.equal(lines.length, PROBE_NAMES.length)
+  for (const line of lines) {
+    assert.equal(line.ok, false)
+    assert.match(line.shape, /request-failed|non-json|invalid-json/)
   }
 })

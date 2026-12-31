@@ -36,6 +36,12 @@ export interface FakeUpstreamOptions {
   chunks?: Array<FakeChunk>
   statusCode?: number
   chatResponses?: Array<FakeChatResponse>
+  /**
+   * Extra response headers on every upstream answer, including a `set-cookie`.
+   * The acceptance probe test uses this to prove a cookie value cannot reach
+   * stdout, so the fixture has to be able to send one.
+   */
+  headers?: Record<string, string>
 }
 
 export interface FakeUpstream {
@@ -68,6 +74,7 @@ interface ResolvedOptions {
   chunks: Array<FakeChunk>
   statusCode: number
   chatResponses: Array<FakeChatResponse>
+  headers: Record<string, string>
 }
 
 function resolveVqdHeader(header: FakeVqdHeader | undefined): FakeVqdHeader {
@@ -82,6 +89,7 @@ function writeStatus(
 ): void {
   res.writeHead(options.statusCode, {
     "content-type": "application/json",
+    ...options.headers,
     ...(options.vqdHeader === null ? {} : { [options.vqdHeader]: vqd }),
   })
   res.end(JSON.stringify({ status: "ok" }))
@@ -157,7 +165,7 @@ function handleChat(
     : [...chunks.map((chunk) => JSON.stringify(chunk)), "[DONE]"]
   void writeChat(res, {
     payloads,
-    headers: chosen.headers,
+    headers: { ...context.options.headers, ...chosen.headers },
     delayMs: chosen.delayMs ?? 0,
     isClosed,
   })
@@ -218,20 +226,26 @@ function handleRequest(
  * `vqdSequence` varies the token across refreshes and `chatResponses` varies status and
  * chunks per chat request, which is how refresh, retry and fallback paths are exercised.
  */
-export async function startFakeUpstream(
-  options: FakeUpstreamOptions = {},
-): Promise<FakeUpstream> {
+/** The options a start uses, with every default filled in and the token list checked. */
+function resolveOptions(options: FakeUpstreamOptions): ResolvedOptions {
   const vqdSequence = options.vqdSequence ?? [options.vqd ?? "fake-vqd-4"]
   if (vqdSequence.length === 0) {
     throw new Error("vqdSequence must contain at least one token")
   }
-  const resolved: ResolvedOptions = {
+  return {
     vqdSequence,
     vqdHeader: resolveVqdHeader(options.vqdHeader),
     chunks: options.chunks ?? DEFAULT_CHUNKS,
     statusCode: options.statusCode ?? 200,
     chatResponses: options.chatResponses ?? [],
+    headers: options.headers ?? {},
   }
+}
+
+export async function startFakeUpstream(
+  options: FakeUpstreamOptions = {},
+): Promise<FakeUpstream> {
+  const resolved = resolveOptions(options)
   const requests: Array<RecordedRequest> = []
   const context: RequestContext = {
     requests,
