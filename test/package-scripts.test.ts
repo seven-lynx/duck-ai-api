@@ -66,6 +66,34 @@ void test("keeps a release check that runs the gate and the production audit", (
   )
 })
 
+void test("names the local gate in the README and the user guide", () => {
+  const scripts = readScripts()
+  const readme = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8")
+  const guide = readFileSync(
+    path.join(REPO_ROOT, "docs", "user-guide.md"),
+    "utf8",
+  )
+
+  for (const [where, text] of [
+    ["README.md", readme],
+    ["docs/user-guide.md", guide],
+  ] as const) {
+    assert.match(text, /pnpm run check\b/, `${where} never names the gate`)
+    assert.match(
+      text,
+      /pnpm run check:release\b/,
+      `${where} never names the release gate`,
+    )
+    assert.doesNotMatch(
+      text,
+      /\bnpm run check(?![\w:])/,
+      `${where} tells a reader to run npm run check, which package.json does not define`,
+    )
+  }
+
+  assert.equal(typeof scripts.check, "string")
+})
+
 void test("documents the upstream-contribution split", () => {
   const readme = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8")
 
