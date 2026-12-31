@@ -51,6 +51,26 @@ named none.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 26: the-quickstart-runs-a-package-that-is-not-this-repo
+
+The README and the user guide both opened with `npx duck-ai-api@latest` as the
+way to run the project, and that command downloads the upstream fork's published
+`0.0.7`, not this repository. Measured on 2026-12-31: `npm view duck-ai-api
+repository.url` printed `git+https://github.com/ericc-ch/duck-ai-api.git` and
+`npm view duck-ai-api version` printed `0.0.7`, while this tree is that release
+plus every segment since. So the first instruction a reader followed installed
+code without the `/v1` routes, the queue or the image pool this guide documents
+beside it, and neither document said so. Publishing under this fork is an owner
+decision, not a code change, so this slice tells the truth instead: both
+documents lead with `### Start from a checkout` (`pnpm install`, then
+`pnpm start:local`) and place every `npx duck-ai-api` line under
+`### The npm package is not this repo`, which names the upstream fork and the
+published `0.0.7`. `test/quickstart.test.ts` holds both documents to that shape,
+and reads only the document `QUICKSTART_DOCUMENT` names while one step owns one
+file.
+
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
