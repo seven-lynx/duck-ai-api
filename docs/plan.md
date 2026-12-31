@@ -71,7 +71,28 @@ file.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 27: the-live-acceptance-run-is-nine-days-old
+
+The plan's Done section asks that acceptance checks passed by hand once, and its
+evidence table asks for one live image curl, but both pointed at a measurement
+dated 2026-12-22 - nine days old on the day this segment ran - and the risk table's
+"one live chat request before each release" named no command, so the check was
+retyped or skipped. This slice makes it one command: `scripts/acceptance-live.mjs`
+walks `/health`, `/v1/models`, one non-streamed chat reply, one streamed chat
+reply and one image, prints one JSON line per probe with status, duration and a
+shape summary, and exits non-zero when a probe fails. It describes responses by
+type and key, so a reply body, an inline image, a cookie or a configured key never
+reach the terminal; `test/acceptance-live.test.ts` fails when a probe is dropped
+or when any of those values prints, and both leak assertions were seen red with
+the leak injected before the guard was trusted.
+`docs/live-upstream-verification.md` now carries "The acceptance run of
+2026-12-31": five probes, all status 200, exit code 0, measured against the real
+upstream, with the 2026-12-22 curl measurements kept below as history.
+
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
+
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
 - Not building browser automation - because the upstream HTTP protocol is enough and a browser would add weight.
