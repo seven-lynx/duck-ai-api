@@ -36,6 +36,21 @@ runs.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 25: the-local-gate-has-no-single-command
+
+This repository is private, so it runs no `.github/workflows`, and the only check
+between a change and `master` is a command a person runs. `package.json` carried
+`lint`, `typecheck` and `test` as three separate scripts and nothing that ran them
+together, so the shared instruction "run `npm run check` or the repo's equivalent"
+had no equivalent here. This slice adds `pnpm run check`, which chains all three
+and stops at the first failure, and `pnpm run check:release`, which runs that and
+then `pnpm audit --prod --audit-level high` - the sweep segment 24 added by hand.
+`test/package-scripts.test.ts` fails if either script is dropped or loses a chained
+leg, and the README and the user guide now name both commands where before they
+named none.
+
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
