@@ -59,7 +59,7 @@ the npm registry yet: the published package is still upstream's `0.0.7`.
 - `docs/plan.md` states a status on every roadmap phase and every row, each
   naming the segment that settled it, so the roadmap answers what is done and
   not only what was planned. `test/phase-status.test.ts` fails when a row keeps
-a status a later segment has overtaken.
+  a status a later segment has overtaken.
 
 ### Fixed
 
