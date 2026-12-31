@@ -18,6 +18,54 @@ void test("packages cross-platform local start scripts", () => {
   assert.equal(pkg.scripts["start:built"], "node ./dist/main.js")
 })
 
+const CHAINED = ["lint", "typecheck", "test"]
+
+function readScripts(): Record<string, string> {
+  const pkg = JSON.parse(
+    readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
+  ) as { scripts?: Record<string, string> }
+
+  return pkg.scripts ?? {}
+}
+
+void test("keeps one local gate that chains lint, typecheck and the suite", () => {
+  const scripts = readScripts()
+  const check = scripts.check
+
+  assert.equal(typeof check, "string", "package.json defines no check script")
+
+  for (const name of CHAINED) {
+    assert.ok(
+      check.includes(`pnpm run ${name}`),
+      `the check script stopped chaining pnpm run ${name}: ${check}`,
+    )
+    assert.equal(
+      typeof scripts[name],
+      "string",
+      `the check script chains pnpm run ${name}, which package.json does not define`,
+    )
+  }
+})
+
+void test("keeps a release check that runs the gate and the production audit", () => {
+  const scripts = readScripts()
+  const release = scripts["check:release"]
+
+  assert.equal(
+    typeof release,
+    "string",
+    "package.json defines no check:release script",
+  )
+  assert.ok(
+    release.includes("pnpm run check"),
+    `check:release stopped running the gate: ${release}`,
+  )
+  assert.ok(
+    release.includes("pnpm audit --prod --audit-level high"),
+    `check:release stopped running the production audit: ${release}`,
+  )
+})
+
 void test("documents the upstream-contribution split", () => {
   const readme = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8")
 
