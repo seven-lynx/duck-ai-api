@@ -7,8 +7,8 @@ without a paid key. It binds to loopback only and keeps every session in the
 local process.
 
 This guide covers install, the five endpoints, the limits and what to do when a
-request fails. `README.md` is the tour, `docs/plan.md` the roadmap, and
-`CHANGELOG.md` the release notes.
+request fails. `README.md` is the tour, `docs/plan.md` the roadmap with a status
+on every phase and row, and `CHANGELOG.md` the release notes.
 
 ## Install
 

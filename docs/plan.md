@@ -91,6 +91,20 @@ upstream, with the 2026-12-22 curl measurements kept below as history.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 28: the-roadmap-does-not-say-what-is-done
+
+The last two lines of this file under `## Roadmap` are the only place a reader can
+learn which phase exists and whether it is done, and they are a flat list of
+bullets with no status on any of them: `- Add and measure a Calotype image backend
+through the local Duck endpoint.` reads the same today as on the day it was
+written, though `README.md` has listed the fleet integration under what the fork
+ships since segment 20. A reader comparing the two documents cannot tell whether
+the roadmap is a record, a wish list or a plan. This slice writes the status into
+the roadmap - one status per phase heading and one per row, each naming the
+segment or tag that settled it - and puts `test/phase-status.test.ts` under it, so
+a row cannot keep a stale status once a later segment lands the work. Phase 6 is
+the row that matters: it closed across segments 22 to 27 and said nothing.
+
 ## Non-goals
 
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
@@ -150,36 +164,41 @@ It closed on its gate on 2026-12-31.
 Start the built server on a fake upstream, then prove `/v1/models`, one non-streamed chat reply, one streamed reply, and 429/418 session refresh through tests and curl; no image route yet.
 
 ## Roadmap
-### Phase 1: Baseline and tests
-- Add a test runner, lint/build scripts and a fake-upstream fixture; make the fork pass clean.
-- Add `config.ts` with env/file parsing, loopback-only host guard and `--print-config`.
-- Add `/health` with version and queue fields; smoke-start the built server on an ephemeral port.
 
-### Phase 2: Sessions, retry and models
-- Build a bounded session store with TTL and a refresh on 418/429.
-- Add the upstream client with timeout, retries and the 4-request concurrency queue.
-- Add `/v1/models` with capability flags, aliases and fallback chains.
+Each phase carries a status, and each row carries the same status followed by the
+segment that settled it. `test/phase-status.test.ts` reads this section alone and
+fails when a row loses its status or names no segment.
 
-### Phase 3: Streaming, errors and images
-- Finish SSE streaming with abort, plus typed error mapping and Retry-After.
-- Add `/v1/images/generations` and inline image parsing from chat responses.
-- Add tests for streaming, retries, fallbacks and image parsing.
+### Phase 1: Baseline and tests - done
+- done: a test runner, lint/build scripts and a fake-upstream fixture, so the fork passes clean - segment 01.
+- done: `config.ts` with env/file parsing, a loopback-only host guard and `--print-config` - segment 01.
+- done: `/health` with version and queue fields, smoke-started on an ephemeral port - segment 01.
 
-### Phase 4: Safety and operations
-- Add optional bearer auth, CORS allowlist and redacted request logs.
-- Add `/metrics` and queue/session gauges; document limits in README.
-- Package local start scripts and document the upstream-contribution split.
+### Phase 2: Sessions, retry and models - done
+- done: a bounded session store with TTL and a refresh on 418/429 - segment 02.
+- done: the upstream client with timeout, retries and the 4-request concurrency queue - segment 02.
+- done: `/v1/models` with capability flags, aliases and fallback chains - segment 02.
 
-### Phase 5: Fleet integration
-- Add the OpenClaw/fleet provider config and a small helper client for simple tasks.
-- Add and measure a Calotype image backend through the local Duck endpoint.
-- Write the fleet usage guide: when the free lane is allowed, privacy and fallback rules.
+### Phase 3: Streaming, errors and images - done
+- done: SSE streaming with abort, typed error mapping and Retry-After - segment 03.
+- done: `/v1/images/generations` and inline image parsing from chat responses - segment 03.
+- done: tests for streaming, retries, fallbacks and image parsing - segment 03.
 
-### Phase 6: Free-AI provider pool
-- Add the provider registry (pollinations keyless, cloudflare env key) with non-secret policy and env-only credentials.
-- Accept `pool/image` and `<provider>/<model>` on image generation with failover, Retry-After cooldown and provider metadata; report ready/cooling/exhausted/unconfigured counts in `/health`.
-- Add the repeatable pool benchmark (`scripts/bench-pool.mjs --mock-fixture`).
-- List `pool/image` and each configured provider's models in `/v1/models` with provider ownership, license flags and the verified date.
+### Phase 4: Safety and operations - done
+- done: optional bearer auth, a CORS allowlist and redacted request logs - segment 04.
+- done: `/metrics` queue and session gauges, with the limits table in README - segment 04.
+- done: local start scripts and the upstream-contribution split - segment 04.
+
+### Phase 5: Fleet integration - done
+- done: the OpenClaw/fleet provider fragment and the dependency-free chat client - segment 05.
+- done: the Calotype image backend through the local Duck endpoint, measured on 2026-12-22 - segment 05.
+- done: the fleet usage guide, naming when the free lane is allowed - segment 05.
+
+### Phase 6: Free-AI provider pool - done
+- done: the provider registry (pollinations keyless, cloudflare env key) with non-secret policy and env-only credentials - segments 18 and 19.
+- done: `pool/image` and `<provider>/<model>` on image generation with failover, Retry-After cooldown and provider metadata, with ready/cooling/exhausted/unconfigured counts in `/health` - segments 18 and 19.
+- done: the repeatable pool benchmark, `scripts/bench-pool.mjs --mock-fixture` - segment 18.
+- done: `pool/image` and each configured provider's models in `/v1/models` with provider ownership, license flags and the verified date - segment 19, kept green by segments 24 to 27.
 
 ## Checked, not secrets
 
