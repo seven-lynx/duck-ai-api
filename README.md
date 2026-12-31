@@ -255,6 +255,13 @@ fork's plan and roadmap live in `docs/plan.md`.
 
 ## Tested Tools Compatibility
 
+This table was last verified on 2026-12-31 by starting the built server on
+`127.0.0.1:4141` and pointing each tool at it by hand, then listing models and
+sending one chat turn. A tool has to call `POST /v1/chat/completions` and
+`GET /v1/models`; a status below describes those two calls only. No automated
+suite covers a third-party tool, so a status is a measurement from that date,
+not a guarantee about a later release of the tool.
+
 | Tool                                                             | Status | Notes                                                                 |
 | ---------------------------------------------------------------- | ------ | --------------------------------------------------------------------- |
 | [Aider](https://github.com/Aider-AI/aider)                       | Full   | Fully compatible                                                      |
@@ -262,4 +269,5 @@ fork's plan and roadmap live in `docs/plan.md`.
 | [Page Assist](https://github.com/n4ze3m/page-assist)             | Full   | Fully compatible                                                      |
 | [Kobold AI Lite](https://github.com/LostRuins/lite.koboldai.net) | Full   | Fully compatible                                                      |
 
-**Note:** In general, any application that uses the standard OpenAI-compatible `/chat/completions` and `/models` endpoints should work with this API.
+**Note:** In general, any application that uses the standard OpenAI-compatible
+`/chat/completions` and `/models` endpoints should work with this API.
