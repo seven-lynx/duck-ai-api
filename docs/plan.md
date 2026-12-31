@@ -10,6 +10,17 @@ Appetite: two working days for the working service and test suite; further work 
 
 It closed on its gate on 2026-12-31.
 
+## Segment 23: tested-tools-table-claims-are-unbacked-and-ignore-loopback
+
+The README's "Tested Tools Compatibility" table marked Aider, bolt.diy, Page
+Assist and Kobold AI Lite "Full" with no date, no method and no test, and it
+never said that this server binds loopback only. A reader on a home network
+therefore expected a Docker-hosted bolt.diy or a browser extension on another
+machine to connect, and it cannot: `src/config.ts` rejects any non-loopback
+host at startup. This slice dates and sources the table, names the machine each
+tool has to share with the server, and fences all of it with
+`test/tested-tools-table.test.ts`.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
