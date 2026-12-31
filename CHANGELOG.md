@@ -64,6 +64,19 @@ the npm registry yet: the published package is still upstream's `0.0.7`.
   `.github/PULL_REQUEST_TEMPLATE.md`, so a body carries the same sections every
   time instead of being copied from the last pull request.
 
+### Security
+
+- `hono` moves from `4.7.4` to `4.13.28` and `srvx` from `0.1.4` to `0.11.22`,
+  clearing every advisory `pnpm audit --prod --audit-level high` reported on
+  2026-12-31: five high-severity Hono advisories, the newest being
+  GHSA-88fw-hqm2-52qc where the CORS middleware reflects any origin when
+  `origin` defaults to the wildcard, plus GHSA-p36q-q72m-gchr where srvx could
+  be bypassed by an absolute URI in the request line. This server already
+  passes an explicit origin callback to `cors()`, so the wildcard case was not
+  reachable here, but the resolved version was below the patch line for five
+  Hono advisories. `test/dependency-floors.test.ts` now fails when either
+  package drops below its patched version.
+
 ## [0.0.7] - 2025-03-08
 
 The last version tagged in the upstream history before this fork's changes. See

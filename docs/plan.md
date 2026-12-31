@@ -21,6 +21,19 @@ host at startup. This slice dates and sources the table, names the machine each
 tool has to share with the server, and fences all of it with
 `test/tested-tools-table.test.ts`.
 
+## Segment 24: bump-hono-and-srvx-past-the-high-advisories
+
+`pnpm audit --prod --audit-level high` printed `50 vulnerabilities found` and
+`Severity: 5 low | 40 moderate | 5 high` on 2026-12-31: every one of the five
+high rows was Hono, resolved at `4.7.4`, with the newest patch line at
+`4.12.25` (GHSA-88fw-hqm2-52qc). A dependabot branch for the same bump sat
+unmerged. This slice takes the latest release on each current major rather than
+a major bump nobody asked for: `hono` `4.13.28` and `srvx` `0.11.22`, whose one
+advisory is moderate and patched at `0.11.13`. `test/dependency-floors.test.ts`
+holds both floors by reading `package.json` and `pnpm-lock.yaml`, so a later
+range edit that reopens an advisory fails the suite instead of an audit nobody
+runs.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
