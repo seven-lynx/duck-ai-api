@@ -4,6 +4,12 @@ User: 7 Lynx, running fleet agents and local tools that need a free, local OpenA
 Problem: duck.ai gives several free models and GPT image output, but only behind a chat UI; a local wrapper must keep sessions alive, survive 418/429 and upstream breaks, and expose a stable OpenAI surface so agents can use it without a paid key. Outcome test: a local client can list models, stream a chat reply, and generate one image through localhost using one documented endpoint.
 Appetite: two working days for the working service and test suite; further work only after fleet use proves value.
 
+## Segment 22: package-metadata-points-at-this-repo
+
+`package.json` still advertises the upstream fork as its home: `homepage`, `bugs` and `repository.url` all name `ericc-ch/duck-ai-api`, so `npm view duck-ai-api` sends a reader to a page this package is not published from, and a bug report filed from the package lands on a maintainer who did not write it. The fork's own docs already describe the split (`README.md` "Upstream and local changes"), and the manifest contradicts them. This slice makes the manifest say what the repository says, adds the pull request template the repository has always lacked, and proves both with a test that reads the file.
+
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
