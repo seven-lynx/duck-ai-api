@@ -205,6 +205,23 @@ pnpm start:built
 Both scripts accept the command line options above, for example
 `pnpm start:local --port 8080` or `pnpm start:built --print-config`.
 
+## Checks
+
+This repository is private, so it runs no GitHub Actions workflow: the gate is a
+command you run locally, and it is the only thing between a change and `master`.
+
+```sh
+pnpm run check
+```
+
+That runs `pnpm run lint`, `pnpm run typecheck` and `pnpm test` in order and
+stops at the first failure. Before a release, run the wider gate, which adds the
+production advisory sweep:
+
+```sh
+pnpm run check:release
+```
+
 ## Fleet integration
 
 Local-only helpers for running the fleet's free lane:
