@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { once } from "node:events"
+import { readFileSync } from "node:fs"
 import { createServer } from "node:net"
 import path from "node:path"
 import test, { type TestContext } from "node:test"
@@ -299,6 +300,31 @@ void test("a bearer key in the environment is printed nowhere", async (t: TestCo
     false,
     "stderr must not print the key",
   )
+})
+
+void test("the verification page carries a run made by this command", () => {
+  const page = readFileSync(
+    path.join(REPO_ROOT, "docs", "live-upstream-verification.md"),
+    "utf8",
+  )
+
+  assert.match(
+    page,
+    /scripts\/acceptance-live\.mjs/,
+    "the page must name the command that produced its newest run",
+  )
+  assert.match(
+    page,
+    /### The acceptance run of \d{4}-\d{2}-\d{2}/,
+    "the page must carry a dated acceptance section",
+  )
+  for (const probe of PROBE_NAMES) {
+    assert.equal(
+      page.includes(`"probe":"${probe}"`),
+      true,
+      `the page must quote the ${probe} probe line as the command printed it`,
+    )
+  }
 })
 
 void test("a failed probe reports its error without a response body", async () => {

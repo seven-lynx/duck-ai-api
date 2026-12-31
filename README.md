@@ -241,6 +241,20 @@ production advisory sweep:
 pnpm run check:release
 ```
 
+`pnpm run check` proves the code and never touches duck.ai. To check whether the
+upstream still answers the way this tree expects, start the server and run the
+acceptance set against it:
+
+```sh
+node ./dist/main.js
+pnpm run acceptance:live
+```
+
+It probes `/health`, `/v1/models`, one chat reply, one streamed chat reply and one
+image, prints one JSON line per probe, and exits non-zero when any probe fails. The
+newest run is recorded in
+[docs/live-upstream-verification.md](docs/live-upstream-verification.md).
+
 ## Fleet integration
 
 Local-only helpers for running the fleet's free lane:

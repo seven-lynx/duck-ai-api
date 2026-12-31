@@ -81,6 +81,43 @@ with one image; `b64_json` length `59732` and JPEG prefix `/9j/4AAQSkZJ`.
 The image was read from the upstream `generate-image` `ui-component` SSE event
 (`data.status === "success"`, `data.format === "jpeg"`).
 
+### The acceptance run of 2026-12-31
+
+Measured on 2026-12-31 from Windows with Node v24.24.0, by the one command that
+walks the acceptance set. The server was started on loopback and measured from
+outside, so the run covers the same surface a client uses:
+
+```sh
+node ./dist/main.js
+node scripts/acceptance-live.mjs --json
+```
+
+Handshake probe first, which reports the upstream shape and prints no header
+value:
+
+```
+node scripts/probe-status.mjs --json
+```
+
+Result: HTTP 200, `content-type` `application/json; charset=utf-8`,
+`hasVqd4: false`, `hasVqdHash1: true`. The upstream answered the same way it did
+on 2026-12-22.
+
+Then the five acceptance probes, printed as they came out with exit code `0`:
+
+```json
+{"probe":"health","url":"http://127.0.0.1:4141/health","status":200,"ok":true,"ms":38,"shape":"{modelCount: number, pool: {cooling: number, exhausted: number, ready: number, unconfigured: number}, queueDepth: number, queueMax: number, status: string, version: string}"}
+{"probe":"models","url":"http://127.0.0.1:4141/v1/models","status":200,"ok":true,"ms":4,"shape":"{data: array(7)<{aliases: array, capabilities: object, created: number, fallback: array, id: string, object: string, owned_by: string}>, object: string}"}
+{"probe":"chat","url":"http://127.0.0.1:4141/v1/chat/completions","status":200,"ok":true,"ms":1124,"shape":"{choices: array(1)<{finish_reason: string, index: number, logprobs: null, message: object}>, created: number, id: string, model: string, object: string}"}
+{"probe":"chat-stream","url":"http://127.0.0.1:4141/v1/chat/completions","status":200,"ok":true,"ms":653,"shape":"sse(frames 2, done)"}
+{"probe":"image","url":"http://127.0.0.1:4141/v1/images/generations","status":200,"ok":true,"ms":6908,"shape":"{created: number, data: array(1)<{b64_json: string}>}"}
+```
+
+Every probe answered 200, the streamed reply ended with its done marker, and the
+image route returned one base64 image. The durations are this run's; they are not
+a performance claim, and the image duration moves with the upstream queue. Run the
+same command to check today's upstream rather than trusting this date.
+
 ## Earlier failed measurements (kept for history)
 
 Before the challenge solver and payload update, a live chat request returned

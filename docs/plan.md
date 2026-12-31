@@ -166,13 +166,21 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 
 <!-- complete-check -->
-Checked 2026-12-31: the board is 45 of 45 steps across 24 gated segments,
-`node scripts/preflight-main-green.mjs` answers `npm test -> exit 0`, the tree
+Checked 2026-12-31: the board is 54 steps across 27 gated segments,
+`pnpm run check` answers `tests 266, pass 266, fail 0`, the tree
 is clean and `master` matches `origin/master`, and every interface requirement
 in this plan has a test. GitHub issues are disabled for the repository, so this
-file is the tracker; the one open item below is the only remaining work, and
-publishing a release is an owner decision rather than a code change.
+file is the tracker.
+
+The acceptance evidence was remeasured rather than trusted. The 2026-12-22 curl
+run was nine days old, so segment 27 added `scripts/acceptance-live.mjs`, which
+walks the Done section's acceptance set as one command, and
+`test/acceptance-live.test.ts`, which fails when a probe is dropped or when a
+reply body, an image or a configured key reaches its output. The run recorded in
+`docs/live-upstream-verification.md` under "The acceptance run of 2026-12-31"
+printed five probes, all status 200, exit code 0.
 
 <!-- open-items -->
-- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes -> 21-duck-ai-api-publishes-no-github-releases-for-its
+- none open: the release-notes item closed with segment 21, and the acceptance
+  run is now one command a release can repeat
 <!-- /open-items -->
