@@ -34,6 +34,8 @@ holds both floors by reading `package.json` and `pnpm-lock.yaml`, so a later
 range edit that reopens an advisory fails the suite instead of an audit nobody
 runs.
 
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
