@@ -71,7 +71,28 @@ file.
 
 It closed on its gate on 2026-12-31.
 
+## Segment 27: the-live-acceptance-run-is-nine-days-old
+
+The plan's Done section asks that acceptance checks passed by hand once, and its
+evidence table asks for one live image curl, but both pointed at a measurement
+dated 2026-12-22 - nine days old on the day this segment ran - and the risk table's
+"one live chat request before each release" named no command, so the check was
+retyped or skipped. This slice makes it one command: `scripts/acceptance-live.mjs`
+walks `/health`, `/v1/models`, one non-streamed chat reply, one streamed chat
+reply and one image, prints one JSON line per probe with status, duration and a
+shape summary, and exits non-zero when a probe fails. It describes responses by
+type and key, so a reply body, an inline image, a cookie or a configured key never
+reach the terminal; `test/acceptance-live.test.ts` fails when a probe is dropped
+or when any of those values prints, and both leak assertions were seen red with
+the leak injected before the guard was trusted.
+`docs/live-upstream-verification.md` now carries "The acceptance run of
+2026-12-31": five probes, all status 200, exit code 0, measured against the real
+upstream, with the 2026-12-22 curl measurements kept below as history.
+
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
+
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
 - Not building a replacement for paid or local models - because code, gates and private data stay with the paid/local lanes.
 - Not building browser automation - because the upstream HTTP protocol is enough and a browser would add weight.
@@ -166,13 +187,21 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 
 
 <!-- complete-check -->
-Checked 2026-12-31: the board is 45 of 45 steps across 24 gated segments,
-`node scripts/preflight-main-green.mjs` answers `npm test -> exit 0`, the tree
+Checked 2026-12-31: the board is 54 steps across 27 gated segments,
+`pnpm run check` answers `tests 266, pass 266, fail 0`, the tree
 is clean and `master` matches `origin/master`, and every interface requirement
 in this plan has a test. GitHub issues are disabled for the repository, so this
-file is the tracker; the one open item below is the only remaining work, and
-publishing a release is an owner decision rather than a code change.
+file is the tracker.
+
+The acceptance evidence was remeasured rather than trusted. The 2026-12-22 curl
+run was nine days old, so segment 27 added `scripts/acceptance-live.mjs`, which
+walks the Done section's acceptance set as one command, and
+`test/acceptance-live.test.ts`, which fails when a probe is dropped or when a
+reply body, an image or a configured key reaches its output. The run recorded in
+`docs/live-upstream-verification.md` under "The acceptance run of 2026-12-31"
+printed five probes, all status 200, exit code 0.
 
 <!-- open-items -->
-- Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes -> 21-duck-ai-api-publishes-no-github-releases-for-its
+- none open: the release-notes item closed with segment 21, and the acceptance
+  run is now one command a release can repeat
 <!-- /open-items -->

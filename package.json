@@ -22,6 +22,7 @@
     "dist"
   ],
   "scripts": {
+    "acceptance:live": "node scripts/acceptance-live.mjs",
     "build": "tsup",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test",
     "check:release": "pnpm run check && pnpm audit --prod --audit-level high",

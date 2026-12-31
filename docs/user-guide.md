@@ -63,6 +63,25 @@ production advisory sweep:
 pnpm run check:release
 ```
 
+### Checking a running server
+
+`pnpm run check` proves the code; it never touches duck.ai. When you want to know
+whether the upstream still answers the way this tree expects, start the server
+and run the acceptance set against it:
+
+```sh
+node ./dist/main.js
+pnpm run acceptance:live
+```
+
+The command walks `/health`, `/v1/models`, one non-streamed chat reply, one
+streamed chat reply and one image, and prints one JSON line per probe with the
+status, the duration and a shape summary. It exits `0` when every probe passed
+and `1` when any failed. The summary describes a response by type and key, the
+same way `scripts/probe-status.mjs` does, so no cookie, token or image body
+reaches the terminal. It only measures a server it did not start: it is the same
+command a release records in `docs/live-upstream-verification.md`.
+
 ### Options
 
 | Option | Description | Default |
