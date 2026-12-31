@@ -36,6 +36,10 @@ function repoUrl(manifest: Manifest): string {
   return repository?.url ?? ""
 }
 
+function repoUrlPattern(): RegExp {
+  return new RegExp(OWN_SLUG.replace("/", String.raw`\/`))
+}
+
 void test("names this fork as the package home", () => {
   const manifest = readManifest()
 
@@ -78,4 +82,51 @@ void test("keeps the fork relationship readable in the README", () => {
 
   assert.match(readme, /## Upstream and local changes/)
   assert.match(readme, new RegExp(UPSTREAM_SLUG.replace("/", String.raw`\/`)))
+})
+
+const TEMPLATE_SECTIONS = [
+  "What",
+  "Why",
+  "Steps",
+  "Verification",
+  "Behavior",
+  "Docs",
+  "Refs",
+  "Ruling",
+]
+
+function readTemplate(): string {
+  return readFileSync(
+    path.join(REPO_ROOT, ".github", "PULL_REQUEST_TEMPLATE.md"),
+    "utf8",
+  )
+}
+
+void test("ships a pull request template with every section a reviewer reads", () => {
+  const template = readTemplate()
+  const headings = [...template.matchAll(/^## (.+)$/gm)].map(
+    (match) => match[1],
+  )
+
+  assert.deepEqual(headings, TEMPLATE_SECTIONS)
+})
+
+void test("fails when a template section is missing", () => {
+  const template = readTemplate()
+  const lines = template.split("\n")
+
+  for (const section of TEMPLATE_SECTIONS) {
+    assert.ok(
+      lines.includes(`## ${section}`),
+      `.github/PULL_REQUEST_TEMPLATE.md must carry '## ${section}' as its own line`,
+    )
+  }
+})
+
+void test("records the manifest correction in the changelog", () => {
+  const changelog = readFileSync(path.join(REPO_ROOT, "CHANGELOG.md"), "utf8")
+
+  assert.match(changelog, /^## \[Unreleased\]$/m)
+  assert.match(changelog, /pull request template/i)
+  assert.match(changelog, repoUrlPattern())
 })

@@ -48,6 +48,11 @@ the npm registry yet: the published package is still upstream's `0.0.7`.
 - `/v1/models`, `/v1/chat/completions` and `/v1/images/generations` keep their
   unprefixed aliases for tools that call without the prefix.
 - README limits, safety controls and start commands now match the source.
+- `package.json` names this fork, `seven-lynx/duck-ai-api`, in its `homepage`,
+  `bugs` and `repository` fields instead of the upstream repository it is
+  forked from, so a reader of the package metadata and a report filed from it
+  arrive at the tree the package is built from. The README still records the
+  upstream relationship.
 
 ### Fixed
 
@@ -55,6 +60,9 @@ the npm registry yet: the published package is still upstream's `0.0.7`.
 - An upstream stream that ends without `[DONE]` no longer hangs the client.
 - An image that arrives as a URL is returned instead of failing the request.
 - The upstream stream and error contract have route-level tests.
+- The repository has a pull request template at
+  `.github/PULL_REQUEST_TEMPLATE.md`, so a body carries the same sections every
+  time instead of being copied from the last pull request.
 
 ## [0.0.7] - 2025-03-08
 
