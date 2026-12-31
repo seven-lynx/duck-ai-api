@@ -10,9 +10,28 @@ Start with [docs/user-guide.md](docs/user-guide.md) for install, every
 endpoint and the limits; [CHANGELOG.md](CHANGELOG.md) carries the release notes,
 and [docs/plan.md](docs/plan.md) the roadmap.
 
-## Using with npx
+### Start from a checkout
 
-You can run the project directly using npx:
+This is the tree the endpoints below describe. From a fresh clone:
+
+```sh
+pnpm install
+pnpm start:local
+```
+
+Or build the bundle once and run the built server (`pnpm build`, then
+`pnpm start:built`). [Local start](#local-start) has both commands and the flags
+they accept.
+
+### The npm package is not this repo
+
+The package published on npm under this name, `duck-ai-api@0.0.7`, is the
+upstream fork published by
+[ericc-ch/duck-ai-api](https://github.com/ericc-ch/duck-ai-api). It is not this
+tree and carries none of the local work listed under
+[Upstream and local changes](#upstream-and-local-changes): no `/v1` routes, no
+queue, no image pool. Running it tries the upstream tool; it does not serve this
+server:
 
 ```sh
 npx duck-ai-api@latest
@@ -24,7 +43,7 @@ With options:
 npx duck-ai-api --port 8080
 ```
 
-### Command Line Options
+## Command Line Options
 
 The server accepts several command line options:
 
