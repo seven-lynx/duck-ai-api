@@ -7,11 +7,11 @@
     "duckduckgo",
     "openai-compatible"
   ],
-  "homepage": "https://github.com/ericc-ch/duck-ai-api",
-  "bugs": "https://github.com/ericc-ch/duck-ai-api/issues",
+  "homepage": "https://github.com/seven-lynx/duck-ai-api#readme",
+  "bugs": "https://github.com/seven-lynx/duck-ai-api/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ericc-ch/duck-ai-api.git"
+    "url": "git+https://github.com/seven-lynx/duck-ai-api.git"
   },
   "author": "Erick Christian <erickchristian48@gmail.com>",
   "type": "module",
