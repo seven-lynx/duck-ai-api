@@ -105,6 +105,8 @@ segment or tag that settled it - and puts `test/phase-status.test.ts` under it, 
 a row cannot keep a stale status once a later segment lands the work. Phase 6 is
 the row that matters: it closed across segments 22 to 27 and said nothing.
 
+It closed on its gate on 2026-12-31.
+
 ## Non-goals
 
 - Not building a shared or public service - because it wraps an unofficial free endpoint and would invite abuse and liability.
