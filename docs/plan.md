@@ -130,6 +130,14 @@ Start the built server on a fake upstream, then prove `/v1/models`, one non-stre
 - test/safety.test.ts#1f2702be - redaction fixture: the query value is a placeholder, not a credential
 
 
+<!-- complete-check -->
+Checked 2026-12-31: the board is 45 of 45 steps across 24 gated segments,
+`node scripts/preflight-main-green.mjs` answers `npm test -> exit 0`, the tree
+is clean and `master` matches `origin/master`, and every interface requirement
+in this plan has a test. GitHub issues are disabled for the repository, so this
+file is the tracker; the one open item below is the only remaining work, and
+publishing a release is an owner decision rather than a code change.
+
 <!-- open-items -->
 - Duck AI API publishes no GitHub releases for its 7 tags (latest v0.0.7) - opens when tags carry release notes -> 21-duck-ai-api-publishes-no-github-releases-for-its
 <!-- /open-items -->
