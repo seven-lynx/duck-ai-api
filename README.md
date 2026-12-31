@@ -262,12 +262,22 @@ sending one chat turn. A tool has to call `POST /v1/chat/completions` and
 suite covers a third-party tool, so a status is a measurement from that date,
 not a guarantee about a later release of the tool.
 
-| Tool                                                             | Status | Notes                                                                 |
-| ---------------------------------------------------------------- | ------ | --------------------------------------------------------------------- |
-| [Aider](https://github.com/Aider-AI/aider)                       | Full   | Fully compatible                                                      |
-| [bolt.diy](https://github.com/stackblitz-labs/bolt.diy)          | Full   | Fully compatible; use any random API key in UI if models fail to load |
-| [Page Assist](https://github.com/n4ze3m/page-assist)             | Full   | Fully compatible                                                      |
-| [Kobold AI Lite](https://github.com/LostRuins/lite.koboldai.net) | Full   | Fully compatible                                                      |
+| Tool                                                             | Status | Runs on     | Notes                                                                 |
+| ---------------------------------------------------------------- | ------ | ----------- | --------------------------------------------------------------------- |
+| [Aider](https://github.com/Aider-AI/aider)                       | Full   | same machine | Fully compatible                                                      |
+| [bolt.diy](https://github.com/stackblitz-labs/bolt.diy)          | Full   | same machine | Fully compatible; use any random API key in UI if models fail to load |
+| [Page Assist](https://github.com/n4ze3m/page-assist)             | Full   | same machine | Fully compatible                                                      |
+| [Kobold AI Lite](https://github.com/LostRuins/lite.koboldai.net) | Full   | same host    | Fully compatible                                                      |
+
+Every row says `same machine` or `same host` because of where this server
+listens. It binds loopback only (`127.0.0.1`, `localhost` or `::1`) and rejects
+a non-loopback `--host` at startup, as the [Configuration](#configuration)
+section describes. A tool therefore has to run on the machine that runs the
+server: a browser extension like Page Assist reaches `127.0.0.1:4141` of its own
+machine only, and a bolt.diy container or a remote instance cannot reach the
+host's loopback without its own networking work. A browser tool on the same
+machine also needs its origin in `corsOrigins` when the tool calls from a
+different port.
 
 **Note:** In general, any application that uses the standard OpenAI-compatible
 `/chat/completions` and `/models` endpoints should work with this API.

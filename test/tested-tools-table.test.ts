@@ -90,9 +90,10 @@ void test("the section explains the loopback bind behind the caveat", () => {
   const text = section(readme())
 
   assert.match(text, /loopback/i, "the section explains the loopback-only bind")
+  // The bind itself is documented once, in the configuration section.
   assert.match(
-    text,
-    /## Safety controls/,
-    "the section points at the safety controls that document the bind",
+    readme(),
+    /only binds to loopback addresses/,
+    "README still documents the loopback-only bind",
   )
 })
