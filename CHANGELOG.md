@@ -53,6 +53,9 @@ the npm registry yet: the published package is still upstream's `0.0.7`.
   forked from, so a reader of the package metadata and a report filed from it
   arrive at the tree the package is built from. The README still records the
   upstream relationship.
+- The README's quickstart starts from a checkout. Its `npx duck-ai-api@latest`
+  line now sits under a heading that says the npm package is upstream's
+  `0.0.7`, because that command never installed this tree.
 
 ### Fixed
 

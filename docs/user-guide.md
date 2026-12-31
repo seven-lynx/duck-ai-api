@@ -12,17 +12,9 @@ request fails. `README.md` is the tour, `docs/plan.md` the roadmap, and
 
 ## Install
 
-### Run without installing
+### Start from a checkout
 
-```sh
-npx duck-ai-api@latest
-```
-
-```sh
-npx duck-ai-api --port 8080
-```
-
-### Run from a checkout
+This guide describes the tree in this repository. From a fresh clone:
 
 ```sh
 pnpm install
@@ -38,6 +30,21 @@ pnpm start:built
 
 Both start scripts accept the same flags, for example
 `pnpm start:local --port 8080` or `pnpm start:built --print-config`.
+
+### The npm package is not this repo
+
+The package published on npm under this name, `duck-ai-api@0.0.7`, is the
+upstream fork published by
+[ericc-ch/duck-ai-api](https://github.com/ericc-ch/duck-ai-api). It predates
+every endpoint below, so a server started that way answers none of them:
+
+```sh
+npx duck-ai-api@latest
+```
+
+```sh
+npx duck-ai-api --port 8080
+```
 
 ### Checking a change
 
