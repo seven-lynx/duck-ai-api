@@ -21,6 +21,8 @@ host at startup. This slice dates and sources the table, names the machine each
 tool has to share with the server, and fences all of it with
 `test/tested-tools-table.test.ts`.
 
+It closed on its gate on 2026-12-31.
+
 ## Segment 24: bump-hono-and-srvx-past-the-high-advisories
 
 `pnpm audit --prod --audit-level high` printed `50 vulnerabilities found` and
